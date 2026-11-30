@@ -177,23 +177,26 @@ function role(){
 const access = Object.freeze({
  'index.html':['ADMIN','CALIDAD','OPERACIONES','HS&E','VISUALIZADOR','INVITADO',''],
  'alertas de calidad.html':['ADMIN','CALIDAD','OPERACIONES','HS&E','VISUALIZADOR','INVITADO'],
- 'auditoria recibo.html':['ADMIN','CALIDAD'],
- 'incidencia en recibo.html':['ADMIN','CALIDAD'],
- 'auditorias embarques.html':['ADMIN','CALIDAD','OPERACIONES'],
+ 'auditoria recibo.html':['ADMIN','CALIDAD','VISUALIZADOR'],
+ 'incidencia en recibo.html':['ADMIN','CALIDAD','VISUALIZADOR'],
+ 'auditorias embarques.html':['ADMIN','CALIDAD','OPERACIONES','VISUALIZADOR'],
  'dashboard.html':['ADMIN','VISUALIZADOR'],
  'dashboard-auditorias.html':['ADMIN','VISUALIZADOR'],
  'dashboard-incidencias.html':['ADMIN','VISUALIZADOR'],
  'dashboard_quejas.html':['ADMIN','VISUALIZADOR'],
  'dashboard-quejas recibo.html':['ADMIN','VISUALIZADOR'],
  'dds-qa-smo.html':['ADMIN','VISUALIZADOR'],
+ 'master plan.html':['ADMIN','VISUALIZADOR'],
  'respaldo-almacenamiento.html':['ADMIN']
 }
   );
 function canAccess(path){
+ if(path === 'https://itzelperezxochitemo-cell.github.io/MasterPlan/') return ['ADMIN','VISUALIZADOR'].includes(role());
     return (access[decodeURIComponent(path).split('/').pop().toLowerCase()]||[]).includes(role());
     }
 window.PortalAuth=Object.freeze({
     isAdmin,login,logout,check,watch,role,canAccess,
+    canViewReports:()=>["ADMIN","CALIDAD","VISUALIZADOR"].includes(role()),
     analyticsClient:()=>{
       if(!isAdmin()||!client)throw Error("Sesión administrativa requerida");
       return client;
