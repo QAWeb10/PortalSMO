@@ -2446,7 +2446,7 @@ async function consultarEliminadas(fotos){
   const result=new Set();
   result.inexistentes=new Set();
   for(let i=0;i<fotos.length;i+=100){
-    const r=await fetch('https://wpitemofrqzjcsetmmim.supabase.co/functions/v1/portal-storage-admin-',{method:'POST',headers:{Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},body:JSON.stringify({accion:'consultar_eliminadas',fotos:fotos.slice(i,i+100)}),signal:AbortSignal.timeout(120000)});
+    const r=await fetch('https://wpitemofrqzjcsetmmim.supabase.co/functions/v1/portal-storage-admin-',{method:'POST',headers:{Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},body:JSON.stringify({accion:'consultar_eliminadas',fotos:fotos.slice(i,i+100)}),signal:AbortSignal.timeout(15000)});
     const j=await r.json();if(!r.ok||!j.ok||!Array.isArray(j.eliminadas))throw Error(j.mensaje||'Historial no verificable');
     for(const f of j.eliminadas)result.add(JSON.stringify([f.bucket,f.ruta]));
     for(const f of (j.inexistentes||[]))result.inexistentes.add(JSON.stringify([f.bucket,f.ruta]));
@@ -2595,11 +2595,11 @@ async function flush(final=false){
       partAck=resolve;
       el('descargar').onclick=()=>{
         if(!accesoPortal()||!zipBlob)return;
-        const u=URL.createObjectURL(zipBlob),a=document.createElement('a');
+        const u=window.URL.createObjectURL(zipBlob),a=document.createElement('a');
         a.href=u;
         a.download=name;
         a.click();
-        setTimeout(()=>URL.revokeObjectURL(u),60000);
+        setTimeout(()=>window.URL.revokeObjectURL(u),60000);
         clicked=true;
         next.disabled=false;
         entry.textContent=name+' · descarga solicitada';
@@ -2639,7 +2639,12 @@ let availabilityBlock=-1,availabilityCache=new Set();
     if(block!==availabilityBlock){
       const refsBatch=new Map();
       for(const {c,r} of rows.slice(block*100,block*100+100))for(const f of refs(r,c))if(f.path)refsBatch.set(JSON.stringify([c.bucket,f.path]),{bucket:c.bucket,ruta:f.path});
-      availabilityCache=await consultarEliminadas([...refsBatch.values()]);
+      try{
+        availabilityCache=await consultarEliminadas([...refsBatch.values()]);
+      }catch(e){
+        availabilityCache=new Set();
+        log('Inventario no disponible; se intentará recuperar cada fotografía directamente: '+e.message);
+      }
       availabilityBlock=block;
     }
     return availabilityCache;
@@ -2722,9 +2727,7 @@ let availabilityBlock=-1,availabilityCache=new Set();
       catch(e){
         pdfFailed++;
         item.errores.push('PDF: '+e.message);
-        if(e.message==='Tiempo de espera agotado'){
-          stop=true;
-          }
+        // Un PDF fallido no cancela el respaldo de los demás registros.
         }
       log(c.name+' / '+folio+': '+(item.errores.length?item.errores.join('; '):'archivos generados; revisar PDF'));
       done=i+1;
@@ -2756,6 +2759,7 @@ let availabilityBlock=-1,availabilityCache=new Set();
   catch(e){
     phase='Error';
     update();
+    el('partStatus').textContent='Error de respaldo: '+e.message;
     log('Error: '+e.message)}
   finally{
     clearInterval(ticker);
@@ -2834,7 +2838,9 @@ el('analyzeBackup').onclick=async()=>{
   const tick=setInterval(paint,500); paint();
   let ok=0,bytes=0,failed=0,done=0,previous=0;
   try{
-    const previously=await consultarEliminadas([...unique.values()].map(f=>({bucket:f.bucket,ruta:f.ruta})));
+    let previously=new Set();
+    try{previously=await consultarEliminadas([...unique.values()].map(f=>({bucket:f.bucket,ruta:f.ruta})));}
+    catch(e){log('Historial no disponible; se verificará cada objeto directamente: '+e.message);}
     for(const [k,f] of unique){
       if(previously.has(k)){previous++;continue;}
       if(parts!==verifiedParts||!checks.every(x=>el(x).checked)||!backupComplete)return;
@@ -2910,7 +2916,7 @@ el('analyzeBackup').onclick=async()=>{
           results.push(...result.detalles);
           for(const f of result.detalles)if(f.motivo==='eliminado'){removed++;removedBytes+=f.bytes;}
           progress();
-          if(result.detalles.some(f=>f.motivo!=='eliminado'))throw Error('Lote con fotografías protegidas o pendientes de verificación');
+          // Las exclusiones individuales no impiden revisar los siguientes lotes.
         }
       }catch(e){failure=e.message;}
       finally{
@@ -2927,6 +2933,7 @@ el('analyzeBackup').onclick=async()=>{
     };
     const d=document.createElement('details'),summary=document.createElement('summary'),pre=document.createElement('pre');summary.textContent='Detalle individual de dependencias';mostrarFilas(pre,details,false);d.append(summary,pre);out.append(d);
     }
+  catch(e){el('analysisResult').textContent='Error de validación: '+e.message;el('depurarFotos').disabled=true;}
   finally{
     clearInterval(tick); if(!finished){stage='Validación interrumpida';finished=true;paint();}
     btn.disabled=!(backupComplete&&fullRun&&checks.every(x=>el(x).checked));
