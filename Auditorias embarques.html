@@ -6957,9 +6957,9 @@ body.qa-dialog-open{
     </div>
   </section>
   <section class="card">
-    <div class="card-head"><h2><span class="section-number">03</span> Auditoría de embarque</h2><small>14 puntos · pallets y cajas</small></div>
+    <div class="card-head"><h2><span class="section-number">03</span> Auditoría de embarque</h2><small id="embarqueTipoChecklist">Checklist según tipo de embarque</small></div>
     <div class="card-body"><div id="checkEmbarqueProgreso" class="check-progress" aria-live="polite"></div><div id="checkEmbarque" class="check-grid"></div>
-      <div class="photo-section"><div class="photo-head"><b>Evidencia fotográfica de embarque</b><button class="btn btn-secondary btn-small" onclick="abrirCamara('embarque')">＋ Tomar fotografía</button></div><div id="fotosEmbarque" class="photo-grid"></div></div>
+      <div class="photo-section"><div class="photo-head"><b>Evidencia fotográfica de embarque</b><button class="btn btn-secondary btn-small" onclick="abrirCamara('embarque')">＋ Tomar fotografía</button></div><div id="fotosEmbarque" class="photo-grid"></div></div><div id="loggerEvidencias" class="photo-section hidden"></div>
     </div>
   </section>
   <section class="card">
@@ -7146,6 +7146,7 @@ function irVista(v){
   if(v==="reportes")cargarReportes();
   if(v==="requisitos"||v==="imprimir")cargarCatalogoRequisitos();
 }
+function formatoCarga(v){const t=String(v??"").trim();return /^\\d+(?:[.,]\\d+)?$/.test(t)?t+"%":t;}
 function normalizarHeader(v){return String(v??"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").trim().toUpperCase().replace(/\\s+/g," ");}
 function leerHoja(wb){const ws=wb.Sheets[wb.SheetNames[0]];return XLSX.utils.sheet_to_json(ws,{defval:"",raw:false});}
 function setFileMeta(tipo,row){const el=$(tipo==="patio"?"metaPatio":"metaPrioridades");if(!el)return;if(!row){el.textContent="Sin archivo compartido todavía.";return;}const fecha=row.updated_at?new Date(row.updated_at).toLocaleString():"fecha no disponible";el.textContent=\`Última actualización: \${fecha} · Usuario: \${row.updated_by||"No identificado"}\`;}
@@ -7168,7 +7169,7 @@ async function procesarExcel(tipo,file,guardarCompartido){
       if(missing.length)throw Error("En PRIME / PUERTAS faltan encabezados: "+missing.join(", "));
       const carrierColB=Object.keys(rows[0]||{})[1];
       const patioAnterior=patioRows.slice();
-      patioRows=rows.map(r=>{const o={};required.forEach(h=>o[h]=String(r[map[h]]??"").trim());o["CARRIER ID"]=String((carrierColB?r[carrierColB]:"")??"").trim();o["PERCENT LOADED"]=String(r[map["PERCENT LOADED"]]??"").trim();return o;}).filter(r=>r["YARD LOCATION"]||r["CARRIER MOVE ID"]||r["TRAILER NUMBER"]);
+      patioRows=rows.map(r=>{const o={};required.forEach(h=>o[h]=String(r[map[h]]??"").trim());o["CARRIER ID"]=String((carrierColB?r[carrierColB]:"")??"").trim();o["PERCENT LOADED"]=formatoCarga(r[map["PERCENT LOADED"]]);return o;}).filter(r=>r["YARD LOCATION"]||r["CARRIER MOVE ID"]||r["TRAILER NUMBER"]);
       const clavesActuales=new Set(patioRows.map(p=>normalizarClaveCruce(p["CARRIER MOVE ID"]).flex));for(const p of patioAnterior){const k=normalizarClaveCruce(p["CARRIER MOVE ID"]).flex;if(k&&!clavesActuales.has(k)){patioRows.push({...p,"PERCENT LOADED":"","FUERA DE LISTADO":true});clavesActuales.add(k);}}
       $("estadoPatio").className="file-status success";
       $("estadoPatio").textContent=\`\${file.name} · \${patioRows.length} registros · encabezados validados\`;
@@ -7208,14 +7209,15 @@ async function procesarExcel(tipo,file,guardarCompartido){
         "TIPO DE EMBARQUE":val(row,ix.TIPO),SHIPMENT:val(row,ix.SHIPMENT),
         CARRIER:val(row,ix.CARRIER),"CARRIER ID":val(row,ix.CARRIER_ID),
         UE:val(row,ix.UE),DATO_PDF:val(row,ix.DATO_PDF),GRANEL_FLAG:formatoShipment?val(row,3):val(row,ix.DATO_PDF),CLIENTE:val(row,ix.CLIENTE),LINEA:val(row,ix.LINEA),COLUMNA_J:val(row,ix.COLUMNA_J),
-        TEORICA:val(row,ix.TEORICA),OMP:val(row,ix.OMP)
-      })).filter(r=>Object.values(r).some(v=>v!==""));
+        TEORICA:val(row,ix.TEORICA),OMP:val(row,ix.OMP), PHC: hmap["CODE PHC"]===undefined?null:val(row,hmap["CODE PHC"]), LOGGER:val(row,col(["DATA LOGGER","DATA-LOGGER","DATALOGGER","REQUIERE DATA LOGGER"],null))
+      })).filter(r=>Object.values(r).some(v=>v!==""&&v!==null));
       if(!prioridadRows.length)throw Error("No se encontraron registros de embarque en Excel 2.");
       $("estadoPrioridades").className="file-status success";
       $("estadoPrioridades").textContent=\`\${file.name} · \${prioridadRows.length} registros · Shipment/CARRIER, UE, cliente, teórica y OMP leídos\`;
     }
     if(guardarCompartido)await guardarProgramacionCompartida(tipo,file);
     if(patioRows.length)relacionarArchivos();
+    if(audit&&audit.estado!=="FINALIZADA"&&$("vistaAuditoria")&&!$("vistaAuditoria").classList.contains("hidden")){sincronizarDatosAuditoriaConExcel();renderAudit();scheduleSave();}
   }catch(e){throw e;}
 }
 function normalizarClaveCruce(v){
@@ -7242,9 +7244,33 @@ function filtrarUnidades(){const q=normalizarHeader($("buscarUnidad").value);if(
 function filtrarAbiertas(){const q=normalizarHeader($("filtroAbiertas").value), f=$("fechaAbiertas").value;$("listaAbiertas").querySelectorAll(".open-row").forEach(el=>{el.style.display=(!q||normalizarHeader(el.textContent).includes(q))&&(!f||el.dataset.fecha===f)?"":"none";});}
 async function guardarAvanceManual(){await guardarAhora();toast($("estadoGuardado").textContent);}
 function campoReparacion(h){return \`<div class="field"><label>¿Se solicitó reparación?</label><select onchange="actualizarHallazgo('\${h.id}','reparacion',this.value)"><option value="">Seleccionar</option>\${["SÍ","NO","NO APLICA"].map(v=>\`<option \${h.reparacion===v?"selected":""}>\${v}</option>\`).join("")}</select></div>\`;}
-function renderDatosOperativos(){const fields=[["Tipo físico de embarque","tipo_fisico",["GRANEL","PALETIZADO","SLIP SHEET"]],["¿Contiene PHC code?","phc_code",["SÍ","NO","POR CONFIRMAR"]],["¿Requiere data logger?","data_logger",["SÍ","NO","POR CONFIRMAR"]],["Destino final","destino_final",null]];$("datosOperativos").innerHTML=fields.map(([l,k,opts])=>\`<div class="field"><label>\${l}</label>\${opts?\`<select onchange="audit.datos['\${k}']=this.value;scheduleSave()"><option value="">Seleccionar</option>\${opts.map(v=>\`<option \${audit.datos[k]===v?"selected":""}>\${v}</option>\`).join("")}</select>\`:\`<input value="\${esc(audit.datos[k]||"")}" placeholder="Destino o PENDIENTE DE CONFIRMACIÓN" oninput="audit.datos['\${k}']=this.value;scheduleSave()">\`}</div>\`).join("")+\`<div class="data-tile"><span>PORCENTAJE DE CARGA</span><b>\${esc(audit.datos.porcentaje_carga||"Sin dato")}</b></div>\`;}
+const LOGGER_FOTOS={logger_serie:"Número de serie del Data Logger",logger_inicio:"Data Logger al inicio de carga",logger_final:"Data Logger al final de carga"};
+function datosPrioridad(p){
+  if(!p)return {tipo_fisico:"POR CONFIRMAR",phc_code:"POR CONFIRMAR",data_logger:"POR CONFIRMAR"};
+  const tipo=normalizarHeader(p["TIPO DE EMBARQUE"]), flag=normalizarHeader(p.GRANEL_FLAG);
+  const fisico=/SLIP[ -]?SHEET/.test(tipo)?"SLIP SHEET":/GRANEL/.test(tipo)||flag==="N"?"GRANEL":/PALET|PALLET/.test(tipo)||flag==="P"?"PALETIZADO":"POR CONFIRMAR";
+  const logger=normalizarHeader(p.LOGGER), texto=normalizarHeader([p["TIPO DE EMBARQUE"],p.CLIENTE,p.COLUMNA_J].join(" "));
+  const requiere=/^(NO|N|0|FALSE|NO APLICA)$/.test(logger)?"NO":logger?"SÍ":/DATA[ -]?LOGGER/.test(texto)&&!/SIN DATA[ -]?LOGGER|NO REQUIERE DATA[ -]?LOGGER/.test(texto)?"SÍ":"NO";
+  return {tipo_fisico:fisico,phc_code:p.PHC==null?"POR CONFIRMAR":String(p.PHC).trim()?"SÍ":"NO",data_logger:requiere};
+}
+function preguntasAplicables(items,section,datos){
+  if(section!=="embarque")return items;
+  const tipo=datos?.tipo_fisico;
+  const exclusivas=["Integridad de tarimas","Cajas sobresalientes","Altura de estiba","Emplayado","Identificación de tarima (LPN)","Mezcla de productos"];
+  return tipo==="GRANEL"||tipo==="SLIP SHEET"?items.filter(x=>!exclusivas.includes(x)):items;
+}
+function renderLogger(){
+  const el=$("loggerEvidencias");if(!el)return;
+  el.classList.toggle("hidden",audit.datos.data_logger!=="SÍ");
+  if(audit.datos.data_logger!=="SÍ"){el.innerHTML="";return;}
+  el.innerHTML='<b>Evidencias obligatorias de Data Logger</b>'+Object.entries(LOGGER_FOTOS).map(([k,l])=>\`<div class="photo-section"><div class="photo-head"><b>\${l}</b><button type="button" class="btn btn-secondary btn-small" onclick="abrirCamara('\${k}')">Tomar fotografía</button></div><div class="photo-grid">\${(audit.fotos[k]||[]).map((p,i)=>\`<div class="photo-thumb"><img src="\${esc(p.data||p.url||"")}" alt="\${l}"><button type="button" onclick="eliminarFoto('\${k}',\${i})">×</button></div>\`).join("")||'<span class="muted">Pendiente</span>'}</div></div>\`).join("");
+}
+function renderDatosOperativos(){
+  $("datosOperativos").innerHTML=[["TIPO FÍSICO","tipo_fisico"],["PHC CODE","phc_code"],["DATA LOGGER","data_logger"],["PORCENTAJE DE CARGA","porcentaje_carga"]].map(([l,k])=>\`<div class="data-tile"><span>\${l}</span><b>\${esc(audit.datos[k]||"Sin dato")}</b></div>\`).join("");
+}
+
 async function actualizarEstadosPuertas(){try{const estados=new Map();for(let offset=0;;offset+=1000){const {data,error}=await sb.from(TABLE).select("id,estado,datos").in("estado",["BORRADOR","EN PROCESO","FINALIZADA"]).order("updated_at",{ascending:false}).order("id").range(offset,offset+999);if(error)throw error;for(const row of data||[]){const k=normalizarClaveCruce(row.datos?.unidad).flex;if(k&&!estados.has(k))estados.set(k,row.estado);}if((data||[]).length<1000)break;}for(const x of unidades)x.estadoAudit=estados.get(normalizarClaveCruce(x.patio["CARRIER MOVE ID"]).flex)||"PENDIENTE";unidades=unidades.filter(x=>!x.patio["FUERA DE LISTADO"]||x.estadoAudit!=="FINALIZADA");$("contadorPuertas").textContent=\`Unidades en puertas: \${unidades.length} · Auditorías en proceso: \${unidades.filter(x=>["BORRADOR","EN PROCESO"].includes(x.estadoAudit)).length}\`;filtrarUnidades();}catch(e){$("contadorPuertas").textContent="No se pudo consultar el estado de las auditorías.";}}
-function renderUnidades(rows){rows=[...rows].sort((a,b)=>{const get=x=>String(x.patio["YARD LOCATION"]||"");return get(a).localeCompare(get(b),"es",{numeric:true,sensitivity:"base"});});$("listaUnidades").innerHTML=rows.map((x)=>\`<button class="unit-row unit-row-grid" onclick="iniciarAuditoria(\${unidades.indexOf(x)})"><span><b>\${esc(x.patio["YARD LOCATION"]||"—")}</b></span><span><b>\${esc(x.patio["CARRIER MOVE ID"]||"—")}</b></span><span>\${esc(x.prioridad?.CLIENTE||"Pendiente de prioridades")}<br><b style="color:\${x.estadoAudit==='FINALIZADA'?'#167344':'#925400'}">\${esc(x.estadoAudit||"ESTADO POR CONSULTAR")}</b>\${x.patio["FUERA DE LISTADO"]?" · Fuera del último archivo Puertas":""} · Carga: \${esc(x.patio["PERCENT LOADED"]||"Sin dato")}</span></button>\`).join("")||'<div class="muted">No hay puertas DOOR para mostrar.</div>';}
+function renderUnidades(rows){rows=[...rows].sort((a,b)=>{const get=x=>String(x.patio["YARD LOCATION"]||"");return get(a).localeCompare(get(b),"es",{numeric:true,sensitivity:"base"});});$("listaUnidades").innerHTML=rows.map((x)=>\`<button class="unit-row unit-row-grid" onclick="iniciarAuditoria(\${unidades.indexOf(x)})"><span><b>\${esc(x.patio["YARD LOCATION"]||"—")}</b></span><span><b>\${esc(x.patio["CARRIER MOVE ID"]||"—")}</b></span><span>\${esc(x.prioridad?.CLIENTE||"Pendiente de prioridades")}<br><b style="color:\${x.estadoAudit==='FINALIZADA'?'#167344':'#925400'}">\${esc(x.estadoAudit||"ESTADO POR CONSULTAR")}</b>\${x.patio["FUERA DE LISTADO"]?" · Fuera del último archivo Puertas":""} · Carga: \${esc(x.patio["PERCENT LOADED"]||"Sin dato")} · \${esc(datosPrioridad(x.prioridad).tipo_fisico)}</span></button>\`).join("")||'<div class="muted">No hay puertas DOOR para mostrar.</div>';}
 async function iniciarAuditoria(i){
   const x=unidades[i];if(!x)return;
   if(!x.prioridad)toast("Puedes comenzar la auditoría. Los datos de Prioridades se completarán cuando llegue el archivo.");
@@ -7258,14 +7284,17 @@ async function iniciarAuditoria(i){
     omp:p.OMP||"",tipo:p["TIPO DE EMBARQUE"]||p.SHIPMENT||"",
     cliente:p.CLIENTE||"",carrier:p.CARRIER||"",carrier_id:x.patio["CARRIER ID"]||"",
     ue:p.UE||x.patio["CARRIER MOVE ID"]||"",porcentaje_carga:x.patio["PERCENT LOADED"]||"",teorica:p.TEORICA||"",linea:p.LINEA||"",columna_j:p.COLUMNA_J||"",granel_flag:p.GRANEL_FLAG||p.DATO_PDF||"",
-    eco:x.patio["TRAILER NUMBER"]||""
+    eco:x.patio["TRAILER NUMBER"]||"",...datosPrioridad(x.prioridad)
   },unidad:{},embarque:{},requisitos:{},aditamentos:{},hallazgos:[],fotos:{unidad:[],embarque:[]},observaciones:""};
   renderAudit();irVista("auditoria");
   if(!x.prioridad)toast("Auditoría iniciada sin lista de prioridades; puedes guardar los avances.");
   consultarRequisitos();scheduleSave();
 }
 function sincronizarDatosAuditoriaConExcel(){
-  if(!audit||!prioridadRows.length)return false;
+  if(!audit)return false;
+  const patio=patioRows.find(p=>normalizarClaveCruce(p["CARRIER MOVE ID"]).flex===normalizarClaveCruce(audit.datos.unidad).flex);
+  if(patio)audit.datos.porcentaje_carga=patio["PERCENT LOADED"]||"";
+  if(!prioridadRows.length)return false;
   const claves=[audit.datos?.ue,audit.datos?.unidad].map(v=>normalizarClaveCruce(v).flex).filter(Boolean);
   const nuevo=prioridadRows.find(r=>[r.UE,r.SHIPMENT,r.CARRIER].some(v=>claves.includes(normalizarClaveCruce(v).flex)));
   if(!nuevo)return false;
@@ -7274,7 +7303,7 @@ function sincronizarDatosAuditoriaConExcel(){
     cliente:nuevo.CLIENTE||"",omp:nuevo.OMP||"",
     tipo:nuevo["TIPO DE EMBARQUE"]||nuevo.SHIPMENT||"",
     linea:nuevo.LINEA||"",teorica:nuevo.TEORICA||"",
-    columna_j:nuevo.COLUMNA_J||"",granel_flag:nuevo.GRANEL_FLAG||""
+    columna_j:nuevo.COLUMNA_J||"",granel_flag:nuevo.GRANEL_FLAG||"",...datosPrioridad(nuevo)
   });
   return true;
 }
@@ -7295,6 +7324,8 @@ function renderAudit(){
   renderChecks("checkUnidad",CHECK_UNIDAD,"unidad");renderChecks("checkEmbarque",CHECK_EMBARQUE,"embarque");renderPhotos();renderHallazgos();$("observacionesFinales").value=audit.observaciones||"";updateResult();
 }
 function renderChecks(id,items,section){
+  items=preguntasAplicables(items,section,audit.datos);
+  if(section==="embarque")$("embarqueTipoChecklist").textContent=items.length+" puntos · "+(audit.datos.tipo_fisico||"POR CONFIRMAR");
   const completed=items.filter(name=>audit[section]?.[name]?.respuesta).length;
   const progress=document.getElementById(id+"Progreso");
   if(progress)progress.textContent=\`\${completed} de \${items.length} revisados\`;
@@ -7314,11 +7345,11 @@ function renderChecks(id,items,section){
 }
 function setCheckObservation(section,name,value){audit[section][name]=audit[section][name]||{};audit[section][name].observaciones=value;scheduleSave();}
 function setCheck(section,name,key,value){audit[section][name]=audit[section][name]||{};audit[section][name][key]=value;renderChecks(section==="unidad"?"checkUnidad":"checkEmbarque",section==="unidad"?CHECK_UNIDAD:CHECK_EMBARQUE,section);updateResult();scheduleSave();}
-function renderPhotos(){["unidad","embarque"].forEach(k=>{$("fotos"+(k==="unidad"?"Unidad":"Embarque")).innerHTML=(audit.fotos[k]||[]).map((p,i)=>\`<div class="photo-thumb"><img src="\${p.data||p.url||""}" alt="Evidencia"><button onclick="eliminarFoto('\${k}',\${i})">×</button></div>\`).join("")||'<span class="muted">Sin fotografías (opcional).</span>';});}
+function renderPhotos(){renderLogger();["unidad","embarque"].forEach(k=>{$("fotos"+(k==="unidad"?"Unidad":"Embarque")).innerHTML=(audit.fotos[k]||[]).map((p,i)=>\`<div class="photo-thumb"><img src="\${p.data||p.url||""}" alt="Evidencia"><button onclick="eliminarFoto('\${k}',\${i})">×</button></div>\`).join("")||'<span class="muted">Sin fotografías (opcional).</span>';});}
 function abrirCamara(target){cameraTarget=target;facing="environment";iniciarStream();}
 async function iniciarStream(){try{stream?.getTracks().forEach(t=>t.stop());stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facing},width:{ideal:1600}},audio:false});$("cameraVideo").srcObject=stream;$("cameraOverlay").classList.add("show");$("cameraError").textContent="";}catch(e){$("cameraError").textContent="No fue posible abrir la cámara. Verifica permisos y usa HTTPS.";}}
 async function cambiarCamara(){facing=facing==="environment"?"user":"environment";await iniciarStream();}
-function capturarFoto(){if(cameraTarget.startsWith("hallazgo:")){const h=audit?.hallazgos?.find(x=>x.id===cameraTarget.split(":")[1]);if((h?.fotos||[]).length>=4){toast("Máximo 4 fotografías por hallazgo.");return;}}const v=$("cameraVideo");if(!v.videoWidth)return;const c=document.createElement("canvas");const scale=Math.min(1,960/v.videoWidth);c.width=Math.round(v.videoWidth*scale);c.height=Math.round(v.videoHeight*scale);c.getContext("2d").drawImage(v,0,0,c.width,c.height);const data=c.toDataURL("image/jpeg",.68);if(cameraTarget.startsWith("hallazgo:")){const id=cameraTarget.split(":")[1];const h=audit.hallazgos.find(x=>x.id===id);if(h){h.fotos=h.fotos||[];h.fotos.push({data,nombre:\`hallazgo_\${Date.now()}.jpg\`});renderHallazgos();}}else{audit.fotos[cameraTarget].push({data,nombre:\`\${cameraTarget}_\${Date.now()}.jpg\`});renderPhotos();}cerrarCamara();scheduleSave();}
+function capturarFoto(){if(LOGGER_FOTOS[cameraTarget]&&(audit.fotos[cameraTarget]||[]).length){toast("Elimina la fotografía anterior para sustituirla.");return;}if(cameraTarget.startsWith("hallazgo:")){const h=audit?.hallazgos?.find(x=>x.id===cameraTarget.split(":")[1]);if((h?.fotos||[]).length>=4){toast("Máximo 4 fotografías por hallazgo.");return;}}const v=$("cameraVideo");if(!v.videoWidth)return;const c=document.createElement("canvas");const scale=Math.min(1,960/v.videoWidth);c.width=Math.round(v.videoWidth*scale);c.height=Math.round(v.videoHeight*scale);c.getContext("2d").drawImage(v,0,0,c.width,c.height);const data=c.toDataURL("image/jpeg",.68);if(cameraTarget.startsWith("hallazgo:")){const id=cameraTarget.split(":")[1];const h=audit.hallazgos.find(x=>x.id===id);if(h){h.fotos=h.fotos||[];h.fotos.push({data,nombre:\`hallazgo_\${Date.now()}.jpg\`});renderHallazgos();}}else{(audit.fotos[cameraTarget]||=[]).push({data,nombre:\`\${cameraTarget}_\${Date.now()}.jpg\`});renderPhotos();}cerrarCamara();scheduleSave();}
 function cerrarCamara(){$("cameraOverlay").classList.remove("show");stream?.getTracks().forEach(t=>t.stop());stream=null;}
 function eliminarFoto(k,i){audit.fotos[k].splice(i,1);renderPhotos();scheduleSave();}
 function separarAlturaTarima(valor){
@@ -7852,7 +7883,7 @@ async function abrirBorradorLocal(id){const a=await operacionLocal("leer",id);if
 async function sincronizarPendientes(){if(!navigator.onLine)return;const borradores=await listarBorradoresLocales().catch(()=>[]);if(audit&&borradores.some(a=>a.id===audit.id)){await guardarAhora();return;}if(borradores.length)toast("Hay borradores locales pendientes. Entra a Continuar auditoría para sincronizarlos.");}
 window.addEventListener("online",sincronizarPendientes);
 function scheduleSave(){if(!audit||audit.estado==="FINALIZADA")return;$("estadoGuardado").textContent="Guardando en dispositivo…";guardarBorradorLocal(audit).catch(()=>{});clearTimeout(saveTimer);if(navigator.onLine)saveTimer=setTimeout(guardarAhora,1800);else $("estadoGuardado").textContent="Sin conexión · pendiente de sincronizar";}
-async function subirFotos(){const upload=async(p,path)=>{if(!p.data)return;const blob=await(await fetch(p.data)).blob();const {error}=await sb.storage.from(BUCKET).upload(path,blob,{contentType:"image/jpeg",upsert:true});if(error)throw error;p.url=sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;delete p.data;};for(const k of ["unidad","embarque"]){for(const p of audit.fotos[k]||[])await upload(p,\`\${audit.id}/\${k}/\${uid()}.jpg\`);}for(const h of audit.hallazgos){for(const p of h.fotos||[])await upload(p,\`\${audit.id}/hallazgos/\${h.id}_\${uid()}.jpg\`);}}
+async function subirFotos(){const upload=async(p,path)=>{if(!p.data||p.url===p.data)return;const blob=await(await fetch(p.data)).blob();const {error}=await sb.storage.from(BUCKET).upload(path,blob,{contentType:"image/jpeg",upsert:true});if(error)throw error;p.url=sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;delete p.data;};for(const k of ["unidad","embarque",...Object.keys(LOGGER_FOTOS)]){for(const p of audit.fotos[k]||[])await upload(p,\`\${audit.id}/\${k}/\${uid()}.jpg\`);}for(const h of audit.hallazgos){for(const p of h.fotos||[])await upload(p,\`\${audit.id}/hallazgos/\${h.id}_\${uid()}.jpg\`);}}
 function payload(){return {datos:audit.datos,unidad:audit.unidad,embarque:audit.embarque,reqMaestro:audit.reqMaestro||null,aditamentos:audit.aditamentos,hallazgos:audit.hallazgos,fotos:audit.fotos,observaciones:audit.observaciones};}
 let guardadoEnCurso=null, cambiosPendientes=false;
 async function guardarAhora(){
@@ -7904,7 +7935,9 @@ async function finalizarAuditoria(){
   clearTimeout(saveTimer);
   if(guardadoEnCurso)await guardadoEnCurso;
   if(!navigator.onLine){await guardarBorradorLocal(audit);toast("Sin conexión: auditoría guardada en el dispositivo. Finaliza cuando vuelva internet.");return;}
-  const incomplete=[...CHECK_UNIDAD.map(x=>audit.unidad[x]),...CHECK_EMBARQUE.map(x=>audit.embarque[x])].filter(x=>!x?.respuesta);
+  if(!["GRANEL","PALETIZADO","SLIP SHEET"].includes(audit.datos.tipo_fisico)||!["SÍ","NO"].includes(audit.datos.phc_code)||!["SÍ","NO"].includes(audit.datos.data_logger)){toast("Actualiza la lista de prioridades: faltan datos automáticos de embarque.");return;}
+  if(audit.datos.data_logger==="SÍ"&&Object.keys(LOGGER_FOTOS).some(k=>!(audit.fotos[k]||[]).length)){toast("Faltan fotografías obligatorias del Data Logger.");return;}
+  const incomplete=[...CHECK_UNIDAD.map(x=>audit.unidad[x]),...preguntasAplicables(CHECK_EMBARQUE,"embarque",audit.datos).map(x=>audit.embarque[x])].filter(x=>!x?.respuesta);
   if(incomplete.length){toast(\`Faltan \${incomplete.length} puntos del checklist. Guarda el avance y continúa después.\`);return;}
   if(!(audit.fotos?.embarque||[]).length){toast("Registra evidencia fotográfica de embarque antes de finalizar.");return;}
   const invalid=audit.hallazgos.some(h=>!h.clasificacion||!h.descripcion.trim());
@@ -7998,6 +8031,7 @@ async function generarPDF(reg=audit){
     bloque("OBSERVACIONES FINALES");parrafo("Observaciones",reg.observaciones||"Sin observaciones");
     bloque("DICTAMEN FINAL");fila([["Resultado de auditoría",reg.resultado||$("resultadoEstimado")?.textContent||"PENDIENTE"]]);
     for(const tipo of ["unidad","embarque"]){const fotos=reg.fotos?.[tipo]||[];if(fotos.length){bloque(\`EVIDENCIA FOTOGRÁFICA · \${tipo}\`);for(const f of fotos)await foto(f.data||f.url||f);}}
+    for(const [k,l] of Object.entries(LOGGER_FOTOS)){const fotos=reg.fotos?.[k]||[];if(fotos.length){bloque(l);for(const f of fotos)await foto(f.data||f.url||f);}}
     const total=doc.getNumberOfPages();for(let n=1;n<=total;n++){
       doc.setPage(n);doc.setDrawColor(220);doc.line(10,280,200,280);doc.setFont("helvetica","bold");doc.setFontSize(8);doc.setTextColor(80);doc.text("AUDITOR: "+valor(auditor),105,285,{align:"center"});
       doc.setFont("helvetica","normal");doc.setFontSize(7);doc.text("UE "+valor(ue)+"  |  "+n+"/"+total,195,290,{align:"right"});
