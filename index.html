@@ -3889,15 +3889,23 @@ async function administrarUsuarios(){
  function render(){
   rows.replaceChildren();
   const q=search.value.toLowerCase().trim();
-  const filtered=users.filter(u=>String(u.nombre+' '+u.correo).toLowerCase().includes(q));
+  const filtered=users.filter(u=>String(u.nombre+' '+u.correo).toLowerCase().includes(q)).sort((a,b)=>String(a.nombre).localeCompare(String(b.nombre),'es'));
+  document.getElementById('viewerTotal').textContent=users.length;
+  document.getElementById('viewerActive').textContent=users.filter(u=>!u.bloqueado).length;
+  document.getElementById('viewerBlocked').textContent=users.filter(u=>u.bloqueado).length;
   for(const u of filtered){
    const tr=document.createElement('tr');
-   for(const value of [u.nombre,u.correo,u.bloqueado?'Bloqueado':'Activo',u.ultimo_acceso?new Date(u.ultimo_acceso).toLocaleString('es-MX'):'Sin acceso']){
-    const td=document.createElement('td');td.textContent=value||'—';tr.append(td);
+   for(const [i,value] of [u.nombre,u.bloqueado?'Bloqueado':'Activo',u.ultimo_acceso?new Date(u.ultimo_acceso).toLocaleString('es-MX'):'Sin acceso'].entries()){
+    const td=document.createElement('td');td.textContent=value||'—';
+    if(i===0)td.title=u.correo||'';
+    if(i===1)td.className=u.bloqueado?'viewerBlocked':'viewerActive';
+    tr.append(td);
    }
    const td=document.createElement('td');
    for(const [action,label] of [['editar','Editar'],['restablecer','Contraseña'],[u.bloqueado?'reactivar':'bloquear',u.bloqueado?'Reactivar':'Bloquear'],['eliminar','Eliminar']]){
-    const button=document.createElement('button');button.type='button';button.textContent=label;button.disabled=busy;button.onclick=()=>operate(action,u);td.append(button);
+    const button=document.createElement('button');button.type='button';button.title=label;button.setAttribute('aria-label',label+' '+u.nombre);button.className='viewerAction viewer-'+action;
+    const paths={editar:'<path d="M12 20h9M16 4l4 4M4 20l4-1L21 6l-4-4L4 15z"/>',restablecer:'<circle cx="8" cy="8" r="5"/><path d="M12 12l9 9m-5-5 3-3m0 6 3-3"/>',bloquear:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V6a4 4 0 0 1 8 0v4"/>',reactivar:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V6a4 4 0 0 1 8 0"/>',eliminar:'<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>'};
+    button.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths[action]+'</svg>';button.disabled=busy;button.onclick=()=>operate(action,u);td.append(button);
    }
    tr.append(td);rows.append(tr);
   }
@@ -6519,12 +6527,36 @@ html.smo-session-pending body:has(#loginBox:not(.hidden))::before,html.smo-sessi
 #viewerPanel th{background:#eef3f8}
 #viewerPanel .viewerTable{overflow-x:auto}
 #viewerPanel .viewerHead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+#viewerPanel{width:min(900px,94vw);max-height:94vh;padding:18px 22px}
+#viewerPanel .viewerHead p{margin:4px 0 8px}
+#viewerPanel .viewerToolbar{margin:10px 0}
+#viewerPanel .viewerStats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#viewerPanel .viewerStats div{background:#f0f4f8;border:1px solid #dce3eb;border-radius:8px;padding:7px 12px;color:#52677e;font-size:12px}
+#viewerPanel .viewerStats strong{display:block;font-size:21px;color:#17354e;line-height:1.2}
+#viewerPanel #viewerActive{color:#176345}
+#viewerPanel #viewerStatus{margin:8px 0;font-size:12px}
+#viewerPanel table{min-width:540px;table-layout:auto}
+#viewerPanel th,#viewerPanel td{padding:5px 9px;overflow-wrap:normal;line-height:1.25}
+#viewerPanel th{white-space:nowrap}
+#viewerPanel td:first-child{font-weight:600}
+#viewerPanel td:last-child{white-space:nowrap;width:156px}
+#viewerPanel tbody tr:nth-child(even){background:#f7f9fb}
+#viewerPanel td.viewerActive{color:#176345;font-weight:600}
+#viewerPanel td.viewerBlocked{color:#a12b32;font-weight:600}
+#viewerPanel td.viewerActive::before,#viewerPanel td.viewerBlocked::before{content:'●';font-size:9px;margin-right:6px}
+#viewerPanel button.viewerAction{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:5px;margin:0 3px 0 0;background:transparent;border:1px solid #dce3eb;border-radius:6px}
+#viewerPanel button.viewerAction svg{width:17px;height:17px;display:block;pointer-events:none}
+#viewerPanel button.viewerAction:hover{background:#e4edf5;border-color:#9bafc5}
+#viewerPanel button.viewer-eliminar{color:#a12b32}
+#viewerPanel button.viewerAction:focus-visible{outline:2px solid #426486;outline-offset:2px}
+@media(max-width:600px){#viewerPanel{padding:12px}#viewerPanel .viewerStats div{padding:6px}#viewerPanel h2{font-size:18px}}
 </style>
 <dialog id="viewerPanel" aria-labelledby="viewerTitle">
  <div class="viewerHead"><div><h2 id="viewerTitle">Administración de visualizadores</h2><p>Gestión de usuarios, accesos y contraseñas</p></div><button type="button" id="viewerClose">Cerrar</button></div>
  <div class="viewerToolbar"><input id="viewerSearch" type="search" placeholder="Buscar visualizador…" aria-label="Buscar visualizador"><button type="button" id="viewerRefresh">Actualizar</button><button type="button" id="viewerCreate">+ Crear usuario</button></div>
+ <div class="viewerStats"><div>Registrados<strong id="viewerTotal">—</strong></div><div>Activos<strong id="viewerActive">—</strong></div><div>Bloqueados<strong id="viewerBlocked">—</strong></div></div>
  <p id="viewerStatus" role="status"></p>
- <div class="viewerTable"><table><thead><tr><th>Usuario</th><th>Correo</th><th>Estado</th><th>Último acceso</th><th>Acciones</th></tr></thead><tbody id="viewerRows"></tbody></table></div>
+ <div class="viewerTable"><table><thead><tr><th>Usuario</th><th>Estado</th><th>Último acceso</th><th>Acciones</th></tr></thead><tbody id="viewerRows"></tbody></table></div>
 </dialog>
 </body>
 </html>
