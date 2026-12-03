@@ -7186,7 +7186,7 @@ async function procesarExcel(tipo,file,guardarCompartido){
         CARRIER_ID:col(["CARRIER ID","ID CARRIER"],1),
         COLUMNA_J:col(["COLUMNA J","MODALIDAD","TIPO MODAL","TRANSPORTE MODAL"],9),
         UE:col(["UE","UNIDAD DE ENVIO","UNIDAD DE ENVÍO","SHIPMENT"],1),
-        DATO_PDF:col(["G/P"],3),
+        DATO_PDF:col(["G/P"],4),
         CLIENTE:col(["CLIENTE","CUSTOMER"],6),
         LINEA:col(["LINEA","LÍNEA","LINE"],8),
         TEORICA:col(["FECHA TEORICA DE EMBARQUE","FECHA TEÓRICA DE EMBARQUE","TEORICA","TEÓRICA"],9),
@@ -7208,7 +7208,7 @@ async function procesarExcel(tipo,file,guardarCompartido){
       prioridadRows=matrix.slice(1).map(row=>({
         "TIPO DE EMBARQUE":val(row,ix.TIPO),SHIPMENT:val(row,ix.SHIPMENT),
         CARRIER:val(row,ix.CARRIER),"CARRIER ID":val(row,ix.CARRIER_ID),
-        UE:val(row,ix.UE),DATO_PDF:val(row,ix.DATO_PDF),GRANEL_FLAG:formatoShipment?val(row,3):val(row,ix.DATO_PDF),CLIENTE:val(row,ix.CLIENTE),LINEA:val(row,ix.LINEA),COLUMNA_J:val(row,ix.COLUMNA_J),
+        UE:val(row,ix.UE),DATO_PDF:val(row,ix.DATO_PDF),GRANEL_FLAG:val(row,col(["G/P"],ix.DATO_PDF)),CLIENTE:val(row,ix.CLIENTE),LINEA:val(row,ix.LINEA),COLUMNA_J:val(row,ix.COLUMNA_J),
         TEORICA:val(row,ix.TEORICA),OMP:val(row,ix.OMP), PHC: hmap["CODE PHC"]===undefined?null:val(row,hmap["CODE PHC"]), LOGGER:val(row,col(["DATA LOGGER","DATA-LOGGER","DATALOGGER","REQUIERE DATA LOGGER"],null))
       })).filter(r=>Object.values(r).some(v=>v!==""&&v!==null));
       if(!prioridadRows.length)throw Error("No se encontraron registros de embarque en Excel 2.");
@@ -7248,7 +7248,8 @@ const LOGGER_FOTOS={logger_serie:"Número de serie del Data Logger",logger_inici
 function datosPrioridad(p){
   if(!p)return {tipo_fisico:"POR CONFIRMAR",phc_code:"POR CONFIRMAR",data_logger:"POR CONFIRMAR"};
   const tipo=normalizarHeader(p["TIPO DE EMBARQUE"]), flag=normalizarHeader(p.GRANEL_FLAG);
-  const fisico=/SLIP[ -]?SHEET/.test(tipo)?"SLIP SHEET":/GRANEL/.test(tipo)||flag==="N"?"GRANEL":/PALET|PALLET/.test(tipo)||flag==="P"?"PALETIZADO":"POR CONFIRMAR";
+  const tiposGP={"P":"PALETIZADO","N":"GRANEL","M":"MIXTO","P/ADITAMENTO":"PALETIZADO CON ADITAMENTO","P/T BLANCA":"PALETIZADO CON TARIMA BLANCA"};
+  const fisico=tiposGP[flag]||(/SLIP[ -]?SHEET/.test(tipo)?"SLIP SHEET":/GRANEL/.test(tipo)?"GRANEL":/PALET|PALLET/.test(tipo)?"PALETIZADO":"POR CONFIRMAR");
   const logger=normalizarHeader(p.LOGGER), texto=normalizarHeader([p["TIPO DE EMBARQUE"],p.CLIENTE,p.COLUMNA_J].join(" "));
   const requiere=/^(NO|N|0|FALSE|NO APLICA)$/.test(logger)?"NO":logger?"SÍ":/DATA[ -]?LOGGER/.test(texto)&&!/SIN DATA[ -]?LOGGER|NO REQUIERE DATA[ -]?LOGGER/.test(texto)?"SÍ":"NO";
   return {tipo_fisico:fisico,phc_code:p.PHC==null?"POR CONFIRMAR":String(p.PHC).trim()?"SÍ":"NO",data_logger:requiere};
@@ -7935,7 +7936,7 @@ async function finalizarAuditoria(){
   clearTimeout(saveTimer);
   if(guardadoEnCurso)await guardadoEnCurso;
   if(!navigator.onLine){await guardarBorradorLocal(audit);toast("Sin conexión: auditoría guardada en el dispositivo. Finaliza cuando vuelva internet.");return;}
-  if(!["GRANEL","PALETIZADO","SLIP SHEET"].includes(audit.datos.tipo_fisico)||!["SÍ","NO"].includes(audit.datos.phc_code)||!["SÍ","NO"].includes(audit.datos.data_logger)){toast("Actualiza la lista de prioridades: faltan datos automáticos de embarque.");return;}
+  if(!["GRANEL","PALETIZADO","SLIP SHEET","MIXTO","PALETIZADO CON ADITAMENTO","PALETIZADO CON TARIMA BLANCA"].includes(audit.datos.tipo_fisico)||!["SÍ","NO"].includes(audit.datos.phc_code)||!["SÍ","NO"].includes(audit.datos.data_logger)){toast("Actualiza la lista de prioridades: faltan datos automáticos de embarque.");return;}
   if(audit.datos.data_logger==="SÍ"&&Object.keys(LOGGER_FOTOS).some(k=>!(audit.fotos[k]||[]).length)){toast("Faltan fotografías obligatorias del Data Logger.");return;}
   const incomplete=[...CHECK_UNIDAD.map(x=>audit.unidad[x]),...preguntasAplicables(CHECK_EMBARQUE,"embarque",audit.datos).map(x=>audit.embarque[x])].filter(x=>!x?.respuesta);
   if(incomplete.length){toast(\`Faltan \${incomplete.length} puntos del checklist. Guarda el avance y continúa después.\`);return;}
