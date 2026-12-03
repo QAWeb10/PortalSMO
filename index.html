@@ -3104,7 +3104,7 @@ html.smo-session-pending body:has(#loginBox:not(.hidden))::before,html.smo-sessi
 }
 </style>
 <style>
-#homeBox #homeRespaldoSection #btnRespaldoAlmacenamiento{
+#homeBox #homeRespaldoSection :is(#btnRespaldoAlmacenamiento,#btnPortalUsers){
   width:100%!important;
   min-height:108px!important;
   border:1px solid #f26306!important;
@@ -3416,6 +3416,7 @@ INGRESAR
         <span class="home-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg></span>
         <span class="home-card-text"><span class="tituloBoton">Centro de Respaldo y Almacenamiento</span><span class="subtituloBoton">Protege tus evidencias · PDF históricos y fotografías organizados por fecha</span></span><span class="home-arrow" aria-hidden="true">›</span>
       </button>
+      <button id="btnPortalUsers" class="home-card home-data" style="display:none" onclick="administrarUsuarios()"><span class="home-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="7" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3M16 4a3 3 0 0 1 0 6M17 13a5 5 0 0 1 4 5v2"/></svg></span><span class="home-card-text"><span class="tituloBoton">Administración de usuarios</span><span class="subtituloBoton">Crear y gestionar visualizadores</span></span><span class="home-arrow">›</span></button>
     </section>
     <section class="home-section home-section-data" id="homeConcentradosSection">
       <div class="home-section-head">
@@ -3571,110 +3572,7 @@ const personal = {
       return PortalAuth.isAdmin();
       }
     }
-  ,
-
-"PAOLA RAMIREZ": {
-    cuadrilla:"COORDINADOR",
-    area:"CALIDAD",
-    pass:"PRS997",
-    rol:"VISUALIZADOR"
-}
-  ,
-
-"ROGELIO SOTO": {
-    cuadrilla:"COORDINADOR",
-    area:"CALIDAD",
-    pass:"RGS895",
-    rol:"VISUALIZADOR"
-}
-  ,
-
-"VICTOR ORTIZ": {
-    cuadrilla:"MASTER DATA",
-    area:"CALIDAD",
-    pass:"VHO587",
-    rol:"VISUALIZADOR"
-}
-  ,
-
-"JUAN ROQUE": {
-    cuadrilla:"P&G",
-    area:"OPERACIONES",
-    pass:"Alessandra/9",
-    rol:"VISUALIZADOR"
-}
-  ,
-
-"JIMENA VELASCO": {
-    cuadrilla:"P&G",
-    area:"CALIDAD",
-    pass:"JV1710",
-    rol:"VISUALIZADOR"
-}
-  ,
-
-"PABLO BECERRA": {
-    cuadrilla:"P&G",
-    area:"CALIDAD",
-    pass:"PB123",
-    rol:"VISUALIZADOR"
-}
-  ,
-
-"JULIO ARAIZA": {
-    cuadrilla:"P&G",
-    area:"CALIDAD",
-    pass:"JA123",
-    rol:"VISUALIZADOR"
-}
-  ,
-
-"TRANSPORTE": {
-    cuadrilla:"N/A",
-    area:"TRANSPORTE",
-    pass:"TRANSPORTE1710",
-    rol:"VISUALIZADOR"
-}
-  ,
-
-"YOLEANA VALENCIANO": {
-    cuadrilla:"P&G",
-    area:"OPERACIONES",
-    pass:"ONETEAMONEGOAL",
-    rol:"VISUALIZADOR"
-}
-  ,
-
-"DIEGO TRUJILLO": {
-    cuadrilla:"P&G",
-    area:"OPERACIONES",
-    pass:"ONETEAMONEGOAL",
-    rol:"VISUALIZADOR"
-}
-  ,
-
-"ALAIN CLETO": {
-    cuadrilla:"P&G",
-    area:"OPERACIONES",
-    pass:"AC1710",
-    rol:"VISUALIZADOR"
-}
-  ,
-
-"GUILLERMO MOLINA": {
-    cuadrilla:"P&G",
-    area:"OPERACIONES",
-    pass:"MEJORAMIGOMEMO10",
-    rol:"VISUALIZADOR"
-}
-  ,
-
-"OMAR MENDOZA": {
-    cuadrilla:"SUPERVISOR",
-    area:"CALIDAD",
-    pass:"IloveDHL2X30",
-    rol:"VISUALIZADOR"
-}
+  
 
 }
 ;
@@ -3893,44 +3791,21 @@ location.href="Alertas de calidad.html";
 async function login(){
 
 const entrada = document.getElementById("usuario").value.trim();
-const esCorreo = entrada.includes("@");
-const usuario = esCorreo ? "Felix Montoya" : entrada;
-
-const password =
-document.getElementById("password").value.trim();
-
-const turno =
-document.getElementById("turno").value;
-
-const user = personal[usuario];
-
-let autorizado=false;
-if(user && usuario==='Felix Montoya'){
- if(!turno){
-      Swal.fire({
-        icon:'warning',title:'Turno requerido',text:'Selecciona un turno para continuar'}
-      );
-      return;
-      }
- if(!esCorreo){
-      Swal.fire({
-        icon:"info",title:"Acceso administrador",text:"Introduce tu correo de Supabase en el campo Usuario."}
-      );
-      return;
-      }
+let usuario = entrada;
+const password = document.getElementById("password").value;
+const turno = document.getElementById("turno").value;
+let user = personal[usuario];
+let autorizado=false, remoto=false;
+if(!turno){Swal.fire({icon:'warning',title:'Turno requerido'});return;}
+if(user && usuario!=='Felix Montoya' && user.pass===password.trim()){autorizado=true;}
+else if(usuario==='Felix Montoya'){Swal.fire({icon:'info',title:'Introduce tu correo de Supabase'});return;}
+else if(!user){
  try{
-      await PortalAuth.login(entrada,document.getElementById("password").value);
-      autorizado=true;
-      }
-    catch(e){
-      autorizado=false;
-      }
- if(autorizado)document.getElementById("usuario").value=usuario;
- document.getElementById('password').value='';
+ const email=entrada.includes('@')?entrada:entrada.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'.').replace(/^\\.+|\\.+$/g,'')+'@portalsmo.example';
+ user=await PortalAuth.login(email,password);usuario=user.nombre;autorizado=true;remoto=true;
+ }catch(e){autorizado=false;}
 }
-  else if(user && user.pass === password){
-    autorizado=true;
-    }
+document.getElementById('password').value='';
 if(autorizado){
 
 if(!turno){
@@ -3947,7 +3822,7 @@ return;
 
 }
 
-if(usuario!=='Felix Montoya') await PortalAuth.logout();
+if(!remoto) await PortalAuth.logout();
 localStorage.setItem(
 "usuarioPortal",
 usuario
@@ -4002,9 +3877,78 @@ mostrarHome(usuario);
 
 }
 
+async function administrarUsuarios(){
+ if(!PortalAuth.isAdmin())return;
+ const dialog=document.getElementById('viewerPanel');
+ const rows=document.getElementById('viewerRows');
+ const status=document.getElementById('viewerStatus');
+ const search=document.getElementById('viewerSearch');
+ const create=document.getElementById('viewerCreate');
+ let users=[],busy=false;
+ const ask=options=>Swal.fire(Object.assign({confirmButtonText:'Aceptar',cancelButtonText:'Cancelar',confirmButtonColor:'#17354e',showCancelButton:true},options));
+ function render(){
+  rows.replaceChildren();
+  const q=search.value.toLowerCase().trim();
+  const filtered=users.filter(u=>String(u.nombre+' '+u.correo).toLowerCase().includes(q));
+  for(const u of filtered){
+   const tr=document.createElement('tr');
+   for(const value of [u.nombre,u.correo,u.bloqueado?'Bloqueado':'Activo',u.ultimo_acceso?new Date(u.ultimo_acceso).toLocaleString('es-MX'):'Sin acceso']){
+    const td=document.createElement('td');td.textContent=value||'—';tr.append(td);
+   }
+   const td=document.createElement('td');
+   for(const [action,label] of [['editar','Editar'],['restablecer','Contraseña'],[u.bloqueado?'reactivar':'bloquear',u.bloqueado?'Reactivar':'Bloquear'],['eliminar','Eliminar']]){
+    const button=document.createElement('button');button.type='button';button.textContent=label;button.disabled=busy;button.onclick=()=>operate(action,u);td.append(button);
+   }
+   tr.append(td);rows.append(tr);
+  }
+  status.textContent=filtered.length+' de '+users.length+' visualizadores';
+ }
+ async function load(){
+  status.textContent='Consultando usuarios…';create.disabled=true;rows.replaceChildren();
+  try{const result=await PortalAuth.manageUsers({accion:'listar'});users=result.usuarios;render();create.disabled=false;}
+  catch(e){status.textContent='No se pudo consultar: '+e.message;}
+ }
+ async function operate(accion,u){
+  if(busy||!PortalAuth.isAdmin())return;
+  busy=true;create.disabled=true;render();dialog.close();
+  try{
+   const body={accion,id:u?.id};
+   if(['crear','editar'].includes(accion)){
+    const r=await ask({title:'Nombre del visualizador',input:'text',inputValue:u?.nombre||'',inputValidator:v=>v.trim().length<3||v.trim().length>100?'Escribe entre 3 y 100 caracteres':undefined});if(!r.isConfirmed)return;body.nombre=r.value;
+   }
+   if(['crear','restablecer'].includes(accion)){
+    const r=await ask({title:'Contraseña nueva',input:'password',inputValidator:v=>v.length<16||v.length>72?'Usa entre 16 y 72 caracteres':undefined});if(!r.isConfirmed)return;body.password=r.value;
+   }
+   if(['eliminar','bloquear','reactivar'].includes(accion)){
+    const r=await ask({title:accion==='eliminar'?'¿Eliminar definitivamente?':accion==='bloquear'?'¿Bloquear usuario?':'¿Reactivar usuario?',text:u.nombre,icon:'warning'});if(!r.isConfirmed)return;body.confirmar=accion==='eliminar';
+   }
+   const result=await PortalAuth.manageUsers(body);
+   if(['crear','restablecer'].includes(accion)){
+    // Las credenciales solo existen en memoria durante esta operación.
+    const nombre=result.nombre||body.nombre?.trim().replace(/\s+/g,' ').toUpperCase()||u?.nombre||'';
+    const mensaje=['Acceso al Portal de Calidad SMO','','Usuario: '+nombre,'Contraseña: '+body.password,'','Portal: https://qaweb10.github.io/PortalSMO/'].join('\\n');
+    await ask({icon:'success',title:'Operación completada',html:'<textarea id="viewerCredentials" readonly rows="7" style="width:100%;box-sizing:border-box;font:inherit"></textarea><button id="viewerCopyCredentials" type="button" style="margin-top:12px;padding:10px 18px;background:#17354e;color:white;border:0;border-radius:8px;cursor:pointer">Copiar credenciales</button><p id="viewerCopyStatus" aria-live="polite"></p>',showCancelButton:false,didOpen:()=>{
+     const popup=Swal.getPopup();const field=popup.querySelector('#viewerCredentials');const feedback=popup.querySelector('#viewerCopyStatus');field.value=mensaje;
+     popup.querySelector('#viewerCopyCredentials').onclick=async()=>{
+      try{await navigator.clipboard.writeText(mensaje);feedback.textContent='Credenciales copiadas.';}
+      catch(e){field.focus();field.select();let copied=false;try{copied=document.execCommand('copy');}catch(_){}feedback.textContent=copied?'Credenciales copiadas.':'Presiona Ctrl+C para copiar el texto seleccionado.';}
+     };
+    }});
+    delete body.password;
+   }else{
+    await ask({icon:'success',title:'Operación completada',text:result.correo||'Cambios guardados',showCancelButton:false});
+   }
+  }catch(e){await ask({icon:'error',title:'No se completó la operación',text:e.message,showCancelButton:false});}
+  finally{busy=false;if(PortalAuth.isAdmin()){dialog.showModal();await load();}}
+ }
+ search.value='';search.oninput=render;create.onclick=()=>operate('crear');
+ document.getElementById('viewerRefresh').onclick=load;
+ document.getElementById('viewerClose').onclick=()=>dialog.close();
+ dialog.showModal();await load();
+}
 function mostrarHome(usuario){
 
-const info = personal[usuario];
+const info = personal[usuario] || PortalAuth.profile();
 if(!info || (usuario==='Felix Montoya' && !PortalAuth.isAdmin())){
   document.getElementById("homeBox").classList.add("hidden");
   document.getElementById("loginBox").classList.remove("hidden");
@@ -4042,6 +3986,7 @@ const admin=PortalAuth.isAdmin();
 const dashboards=PortalAuth.canAccess('dashboard.html');
 for(const id of ['btnExcelAlertas','btnExcelAuditorias','btnExcelIncidencias','btnExcelEmbarques'])visibility(document.getElementById(id),admin);
 visibility(document.getElementById('homeRespaldoSection'),admin);
+visibility(document.getElementById('btnPortalUsers'),admin);
 visibility(document.getElementById('tituloDashboards')?.closest('.home-section'),dashboards);
 visibility(document.getElementById('tituloConcentrados')?.closest('.home-section'),admin);
 visibility(document.getElementById('tituloDashboards'),dashboards);
@@ -4072,7 +4017,7 @@ function inicializarPortal(){
   catch (e) {
     usuario = null;
     }
-  if(usuario && personal[usuario]){
+  if(usuario && (personal[usuario] || PortalAuth.profile())){
     mostrarHome(usuario);
   }
   else{
@@ -6536,29 +6481,51 @@ html.smo-session-pending body:has(#loginBox:not(.hidden))::before,html.smo-sessi
 
 \x3cscript>(function(){function sync(){const b=document.getElementById('btnMasterPlan');if(b)b.style.setProperty('display',PortalAuth.canAccess('https://itzelperezxochitemo-cell.github.io/MasterPlan/')?'grid':'none','important');}sync();window.addEventListener('pageshow',sync);document.addEventListener('visibilitychange',sync);const home=document.getElementById('homeBox');if(home)new MutationObserver(sync).observe(home,{attributes:true,attributeFilter:['style','class']});})();<\/script><style id="smo-home-monochrome-final">
 #homeBox #homeTemplatesSection .home-grid,#homeBox #homeDashboardsSection .home-grid{gap:12px!important;grid-auto-rows:112px!important;grid-template-columns:repeat(3,minmax(0,1fr))!important}
-#homeBox #homeTemplatesSection .home-card,#homeBox #homeDashboardsSection .home-card,#homeBox #homeRespaldoSection #btnRespaldoAlmacenamiento{grid-template-columns:36px minmax(0,1fr) 12px!important;align-items:center!important;justify-content:normal!important;gap:10px!important;height:112px!important;min-height:112px!important;max-height:none!important;padding:14px!important;border:1px solid #dce3eb!important;border-radius:13px!important;background:#fff!important;color:#142e49!important;box-shadow:0 2px 7px #142e490a!important;text-align:left!important}
-#homeBox #homeTemplatesSection .home-card .home-card-icon,#homeBox #homeDashboardsSection .home-card .home-card-icon,#homeBox #homeRespaldoSection #btnRespaldoAlmacenamiento .home-card-icon{width:36px!important;height:36px!important;flex:0 0 36px!important;border-radius:10px!important;background:#dce7f1!important;color:#254b70!important;margin:0!important}
-#homeBox #homeTemplatesSection .home-card .tituloBoton,#homeBox #homeDashboardsSection .home-card .tituloBoton,#homeBox #homeRespaldoSection #btnRespaldoAlmacenamiento .tituloBoton{font-size:13px!important;line-height:1.25!important;color:#142e49!important}
-#homeBox #homeTemplatesSection .home-card .subtituloBoton,#homeBox #homeDashboardsSection .home-card .subtituloBoton,#homeBox #homeRespaldoSection #btnRespaldoAlmacenamiento .subtituloBoton{font-size:11px!important;line-height:1.35!important;color:#52677e!important}
-#homeBox #homeTemplatesSection .home-card .home-arrow,#homeBox #homeDashboardsSection .home-card .home-arrow,#homeBox #homeRespaldoSection #btnRespaldoAlmacenamiento .home-arrow{position:static!important;inset:auto!important;margin:0!important;font-size:22px!important;color:#426486!important;text-align:right!important}
+#homeBox #homeTemplatesSection .home-card,#homeBox #homeDashboardsSection .home-card,#homeBox #homeRespaldoSection :is(#btnRespaldoAlmacenamiento,#btnPortalUsers){grid-template-columns:36px minmax(0,1fr) 12px!important;align-items:center!important;justify-content:normal!important;gap:10px!important;height:112px!important;min-height:112px!important;max-height:none!important;padding:14px!important;border:1px solid #dce3eb!important;border-radius:13px!important;background:#fff!important;color:#142e49!important;box-shadow:0 2px 7px #142e490a!important;text-align:left!important}
+#homeBox #homeTemplatesSection .home-card .home-card-icon,#homeBox #homeDashboardsSection .home-card .home-card-icon,#homeBox #homeRespaldoSection :is(#btnRespaldoAlmacenamiento,#btnPortalUsers) .home-card-icon{width:36px!important;height:36px!important;flex:0 0 36px!important;border-radius:10px!important;background:#dce7f1!important;color:#254b70!important;margin:0!important}
+#homeBox #homeTemplatesSection .home-card .tituloBoton,#homeBox #homeDashboardsSection .home-card .tituloBoton,#homeBox #homeRespaldoSection :is(#btnRespaldoAlmacenamiento,#btnPortalUsers) .tituloBoton{font-size:13px!important;line-height:1.25!important;color:#142e49!important}
+#homeBox #homeTemplatesSection .home-card .subtituloBoton,#homeBox #homeDashboardsSection .home-card .subtituloBoton,#homeBox #homeRespaldoSection :is(#btnRespaldoAlmacenamiento,#btnPortalUsers) .subtituloBoton{font-size:11px!important;line-height:1.35!important;color:#52677e!important}
+#homeBox #homeTemplatesSection .home-card .home-arrow,#homeBox #homeDashboardsSection .home-card .home-arrow,#homeBox #homeRespaldoSection :is(#btnRespaldoAlmacenamiento,#btnPortalUsers) .home-arrow{position:static!important;inset:auto!important;margin:0!important;font-size:22px!important;color:#426486!important;text-align:right!important}
 #homeBox #homeTemplatesSection .home-card .home-arrow:after{content:none!important}
 #homeBox #homeTemplatesSection #btnMasterPlan{background:#e8eef5!important;border-color:#9bafc5!important}
 #homeBox #homeDashboardsSection #btnDashboardDDSQASMO{background:#e5efed!important;border-color:#92b3ab!important}
 #homeBox #homeDashboardsSection #btnDashboardDDSQASMO .home-card-icon{background:#d1e3df!important;color:#35645c!important}
-#homeBox #homeRespaldoSection #btnRespaldoAlmacenamiento{height:84px!important;min-height:84px!important;grid-template-columns:44px minmax(0,1fr) 18px!important;padding:16px!important}
-#homeBox #homeRespaldoSection #btnRespaldoAlmacenamiento .home-card-icon{width:44px!important;height:44px!important}
-#homeBox #homeRespaldoSection #btnRespaldoAlmacenamiento .tituloBoton{font-size:15px!important}
-#homeBox #homeTemplatesSection .home-card:hover,#homeBox #homeDashboardsSection .home-card:hover,#homeBox #homeRespaldoSection #btnRespaldoAlmacenamiento:hover{box-shadow:0 4px 12px #142e4915!important;border-color:#8ca4bb!important}
-#homeBox #homeTemplatesSection .home-card:focus-visible,#homeBox #homeDashboardsSection .home-card:focus-visible,#homeBox #homeRespaldoSection #btnRespaldoAlmacenamiento:focus-visible{outline:2px solid #426486!important;outline-offset:2px!important}
+#homeBox #homeRespaldoSection :is(#btnRespaldoAlmacenamiento,#btnPortalUsers){height:84px!important;min-height:84px!important;grid-template-columns:44px minmax(0,1fr) 18px!important;padding:16px!important}
+#homeBox #homeRespaldoSection :is(#btnRespaldoAlmacenamiento,#btnPortalUsers) .home-card-icon{width:44px!important;height:44px!important}
+#homeBox #homeRespaldoSection :is(#btnRespaldoAlmacenamiento,#btnPortalUsers) .tituloBoton{font-size:15px!important}
+#homeBox #homeTemplatesSection .home-card:hover,#homeBox #homeDashboardsSection .home-card:hover,#homeBox #homeRespaldoSection :is(#btnRespaldoAlmacenamiento,#btnPortalUsers):hover{box-shadow:0 4px 12px #142e4915!important;border-color:#8ca4bb!important}
+#homeBox #homeTemplatesSection .home-card:focus-visible,#homeBox #homeDashboardsSection .home-card:focus-visible,#homeBox #homeRespaldoSection :is(#btnRespaldoAlmacenamiento,#btnPortalUsers):focus-visible{outline:2px solid #426486!important;outline-offset:2px!important}
 #homeBox #homeDashboardsSection{margin-bottom:30px!important}
 @media(max-width:800px){#homeBox #homeTemplatesSection .home-grid,#homeBox #homeDashboardsSection .home-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
-@media(max-width:560px){#homeBox #homeTemplatesSection .home-grid,#homeBox #homeDashboardsSection .home-grid{grid-template-columns:minmax(0,1fr)!important;grid-auto-rows:88px!important}#homeBox #homeTemplatesSection .home-card,#homeBox #homeDashboardsSection .home-card{height:88px!important;min-height:88px!important}#homeBox #homeRespaldoSection #btnRespaldoAlmacenamiento{height:auto!important;min-height:88px!important}}
+@media(max-width:560px){#homeBox #homeTemplatesSection .home-grid,#homeBox #homeDashboardsSection .home-grid{grid-template-columns:minmax(0,1fr)!important;grid-auto-rows:88px!important}#homeBox #homeTemplatesSection .home-card,#homeBox #homeDashboardsSection .home-card{height:88px!important;min-height:88px!important}#homeBox #homeRespaldoSection :is(#btnRespaldoAlmacenamiento,#btnPortalUsers){height:auto!important;min-height:88px!important}}
 #homeBox #homeTemplatesSection #btnMasterPlan,#homeBox #homeDashboardsSection #btnDashboardDDSQASMO{background:#fff3e7!important;border-color:#e4bd98!important;color:#142e49!important}
 #homeBox #homeTemplatesSection #btnMasterPlan .home-card-icon,#homeBox #homeDashboardsSection #btnDashboardDDSQASMO .home-card-icon{background:#f5dfca!important;color:#254b70!important}
 #homeBox #homeTemplatesSection #btnMasterPlan .home-card-text{display:flex!important;flex-direction:column!important;align-items:flex-start!important;text-align:left!important;margin:0!important}
 #homeBox #homeTemplatesSection #btnMasterPlan .home-arrow{display:block!important;visibility:visible!important;opacity:1!important}
 #homeBox #homeTemplatesSection #btnMasterPlan{order:99!important}
 </style>
+<style>
+#viewerPanel{box-sizing:border-box;width:min(1000px,94vw);max-height:85vh;padding:24px;border:1px solid #dce3eb;border-radius:16px;background:#fff;color:#142e49;font:14px system-ui;overflow:auto;margin:auto}
+#viewerPanel::backdrop{background:rgba(15,30,48,.55)}
+#viewerPanel h2{font-size:21px;margin:0;color:#142e49}
+#viewerPanel p{color:#52677e;margin:6px 0 16px}
+#viewerPanel .viewerToolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:16px 0}
+#viewerPanel input{box-sizing:border-box;flex:1;min-width:180px;padding:10px;border:1px solid #cbd5e1;border-radius:8px;background:white;color:#142e49}
+#viewerPanel button{width:auto;height:auto;min-height:0;margin:2px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:7px;background:#eef3f8;color:#17354e;font:600 13px system-ui;cursor:pointer;box-shadow:none}
+#viewerPanel button:disabled{opacity:.5;cursor:default}
+#viewerPanel #viewerCreate{background:#17354e;color:white;border-color:#17354e}
+#viewerPanel table{width:100%;border-collapse:collapse;text-align:left;font-size:13px}
+#viewerPanel th,#viewerPanel td{padding:10px;border-bottom:1px solid #dce3eb;vertical-align:middle;overflow-wrap:anywhere;color:#142e49}
+#viewerPanel th{background:#eef3f8}
+#viewerPanel .viewerTable{overflow-x:auto}
+#viewerPanel .viewerHead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+</style>
+<dialog id="viewerPanel" aria-labelledby="viewerTitle">
+ <div class="viewerHead"><div><h2 id="viewerTitle">Administración de visualizadores</h2><p>Gestión de usuarios, accesos y contraseñas</p></div><button type="button" id="viewerClose">Cerrar</button></div>
+ <div class="viewerToolbar"><input id="viewerSearch" type="search" placeholder="Buscar visualizador…" aria-label="Buscar visualizador"><button type="button" id="viewerRefresh">Actualizar</button><button type="button" id="viewerCreate">+ Crear usuario</button></div>
+ <p id="viewerStatus" role="status"></p>
+ <div class="viewerTable"><table><thead><tr><th>Usuario</th><th>Correo</th><th>Estado</th><th>Último acceso</th><th>Acciones</th></tr></thead><tbody id="viewerRows"></tbody></table></div>
+</dialog>
 </body>
 </html>
 `);

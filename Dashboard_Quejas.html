@@ -6213,7 +6213,7 @@ const SUPABASE_PUBLISHABLE_KEY =
     "sb_publishable_lHlAJ8Q2lThBAd9oDy69cw_QkSTlJLu";
 
 const supabaseClient =
-    PortalAuth.isAdmin()
+    (PortalAuth.isAdmin() || PortalAuth.role()==="VISUALIZADOR")
     ? PortalAuth.analyticsClient()
     : window.supabase.createClient("https://mefshrfkdtmvfrcpzumi.supabase.co", "sb_publishable_l5ePHIP97cfvmMIKQw9Ilg_7KnK94Ty", {auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
 

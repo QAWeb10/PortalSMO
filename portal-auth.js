@@ -1,11 +1,11 @@
 (()=>{
 'use strict';
 const NAME='Felix Montoya', ADMIN_ID='83dd62d7-1338-4cc4-aa17-639e6cd8b8b6', KEY='portalsmo-admin-auth-v1';
-let verified=false, client=null, loading=null;
+let viewer=null, verified=false, client=null, loading=null;
 const ls=localStorage;
 function clearPortal(){
     for(const k of ['usuarioPortal','adminPortal','permisoDashboards','sesionActiva','tipoUsuario'])ls.removeItem(k);
-    verified=false;
+    verified=false; viewer=null;
     }
 function candidate(){
     return ls.getItem('usuarioPortal')===NAME && ls.getItem('tipoUsuario')!=='INVITADO';
@@ -44,46 +44,29 @@ async function getClient(){
 function valid(u){
     return u?.app_metadata?.portal_role==='admin' && u.id===ADMIN_ID;
     }
+function viewerValid(u){return u?.app_metadata?.portal_role==='visualizador' && ! (u.banned_until && Date.parse(u.banned_until)>Date.now());}
+function viewerName(u){return String(u.email||'').split('@')[0].replace(/\./g,' ').toUpperCase();}
 async function check(){
-    if(!candidate()){
-      verified=false;
-      ls.setItem('adminPortal','false');
-      return false;
-      }
-    try{
-      const c=await getClient();
-      const {
-        data,error}
-      =await c.auth.getUser();
-      if(error||!valid(data.user))throw Error('Sesión administrativa inválida');
-      verified=true;
-      ls.setItem('adminPortal','true');
-      ls.setItem('permisoDashboards','true');
-      return true;
-      }
-    catch(e){
-      clearPortal();
-      return false;
-      }
-    }
+ verified=false; viewer=null;
+ if(!ls.getItem(KEY)){if(candidate())clearPortal(); return false;}
+ try{const c=await getClient(); const {data,error}=await c.auth.getUser(); if(error)throw error;
+ if(valid(data.user)&&candidate()){verified=true;}
+ else if(viewerValid(data.user)&&ls.getItem('tipoUsuario')!=='INVITADO'){viewer=data.user;ls.setItem('usuarioPortal',viewerName(viewer));}
+ else throw Error('Sesion invalida');
+ ls.setItem('adminPortal',String(verified));ls.setItem('permisoDashboards','true');return true;
+ }catch(e){clearPortal();return false;}
+}
 async function login(email,password){
-    const c=await getClient();
-    const {
-      data,error}
-    =await c.auth.signInWithPassword({
-      email,password}
-    );
-    if(error||!valid(data.user)){
-      verified=false;
-      if(!error)await c.auth.signOut({
-        scope:'local'}
-      );
-      throw Error('Acceso administrativo denegado');
-      }
-    verified=true;
-    }
+ const c=await getClient(); const {data,error}=await c.auth.signInWithPassword({email,password});
+ verified=false;viewer=null;
+ if(error||(!valid(data.user)&&!viewerValid(data.user))){if(!error)await c.auth.signOut({scope:'local'});throw Error('Acceso denegado');}
+ verified=valid(data.user);if(!verified)viewer=data.user;
+ return {nombre:verified?NAME:viewerName(viewer),admin:verified,rol:verified?'ADMIN':'VISUALIZADOR',cuadrilla:verified?'ADMIN':'VISUALIZADOR',area:'CALIDAD'};
+}
+function profile(){return viewer?{nombre:viewerName(viewer),rol:'VISUALIZADOR',cuadrilla:'VISUALIZADOR',area:'CALIDAD'}:null;}
+async function manageUsers(body){if(!isAdmin())throw Error('Acceso denegado');const c=await getClient();const {data,error}=await c.functions.invoke('portal-admin-users-',{body});if(error||!data?.ok)throw Error(data?.error||error?.message||'Operacion fallida');return data;}
 async function logout(){
-    const had=verified||candidate()||!!ls.getItem(KEY);
+    const had=verified||viewer||candidate()||!!ls.getItem(KEY);
     clearPortal();
     if(had){
       try{
@@ -101,8 +84,8 @@ async function logout(){
     }
 function watch(){
     window.addEventListener('storage',e=>{
-      if(verified&&(e.key===null||e.key==='usuarioPortal'||e.key===KEY)){
-        if(!candidate()||!ls.getItem(KEY)){
+      if((verified||viewer)&&(e.key===null||e.key==='usuarioPortal'||e.key===KEY)){
+        if(!ls.getItem(KEY)||e.key==='usuarioPortal'){
           verified=false;
           location.replace('index.html');
           }
@@ -110,7 +93,7 @@ function watch(){
       }
     );
     window.addEventListener('pageshow',e=>{
-      if(e.persisted&&verified)location.reload();
+      if(e.persisted&&(verified||viewer))location.reload();
       }
     );
     }
@@ -146,23 +129,11 @@ const roles = Object.freeze({
   "ANALISTA QA2": "CALIDAD",
   "ANALISTA QA3": "CALIDAD",
   "ANALISTA QA4": "CALIDAD",
-  "PAOLA RAMIREZ": "VISUALIZADOR",
-  "ROGELIO SOTO": "VISUALIZADOR",
-  "VICTOR ORTIZ": "VISUALIZADOR",
-  "JUAN ROQUE": "VISUALIZADOR",
-  "JIMENA VELASCO": "VISUALIZADOR",
-  "PABLO BECERRA": "VISUALIZADOR",
-  "JULIO ARAIZA": "VISUALIZADOR",
-  "TRANSPORTE": "VISUALIZADOR",
-  "YOLEANA VALENCIANO": "VISUALIZADOR",
-  "DIEGO TRUJILLO": "VISUALIZADOR",
-  "ALAIN CLETO": "VISUALIZADOR",
-  "GUILLERMO MOLINA": "VISUALIZADOR",
-  "OMAR MENDOZA": "VISUALIZADOR"
 }
   );
 function role(){
  if(isAdmin()) return 'ADMIN';
+ if(viewer && ls.getItem('usuarioPortal')===viewerName(viewer))return 'VISUALIZADOR';
  if(ls.getItem('tipoUsuario')==='INVITADO') return 'INVITADO';
  const name=ls.getItem('usuarioPortal');
  try{
@@ -195,10 +166,10 @@ function canAccess(path){
     return (access[decodeURIComponent(path).split('/').pop().toLowerCase()]||[]).includes(role());
     }
 window.PortalAuth=Object.freeze({
-    isAdmin,login,logout,check,watch,role,canAccess,
+    isAdmin,login,logout,check,watch,role,canAccess,profile,manageUsers,
     canViewReports:()=>["ADMIN","CALIDAD","VISUALIZADOR"].includes(role()),
     analyticsClient:()=>{
-      if(!isAdmin()||!client)throw Error("Sesión administrativa requerida");
+      if((!isAdmin()&&!viewer)||!client)throw Error("Sesión administrativa requerida");
       return client;
     }}
   );

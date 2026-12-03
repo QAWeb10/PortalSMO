@@ -22,7 +22,6 @@ PortalAuthRender(`<!DOCTYPE html>
 <html lang="es">
 <head>
 \x3cscript>PortalAuth.watch();
-if(PortalAuth.role()==="VISUALIZADOR")document.documentElement.classList.add("portal-viewer");
 if(!PortalAuth.isAdmin())document.documentElement.classList.add("portal-no-admin");
 if(!PortalAuth.canViewReports())document.documentElement.classList.add("portal-no-reportes");<\/script>
 <style>
@@ -3304,7 +3303,7 @@ body:has(.qa-creditos-unificados) > footer:not(.qa-creditos-unificados),body:has
   }
 }
 </style>
-<style>html.portal-viewer [onclick*="menuGenerarNueva("]{display:none!important}</style></head>
+</head>
 <body>
 
 
@@ -3676,7 +3675,7 @@ function irHome(){
   window.location.href = "index.html";
 }
 function menuGenerarNueva(){
- if(PortalAuth.role()==="VISUALIZADOR") return;
+
   const inicio = document.getElementById("menuPrincipalOverlay");
   if(inicio) inicio.classList.add("hidden");
 }
@@ -5298,7 +5297,7 @@ function formularioCompleto(){
 }
 
 async function guardar(){
- if(PortalAuth.role()==="VISUALIZADOR") return;
+
 
  const btn = document.getElementById("btnGuardar");
 
@@ -7785,7 +7784,7 @@ body:has(.qa-creditos-unificados) footer:not(.qa-creditos-unificados){
 }
 
 </style>
-\x3cscript>if(PortalAuth.role()==="VISUALIZADOR"){const o=document.getElementById("menuPrincipalOverlay"),r=document.getElementById("adminBox");if(o&&r){const sync=()=>{if(!r.classList.contains("show")&&o.classList.contains("hidden")){o.classList.remove("hidden");o.setAttribute("aria-hidden","false");}};const observer=new MutationObserver(sync);observer.observe(o,{attributes:true,attributeFilter:["class"]});observer.observe(r,{attributes:true,attributeFilter:["class"]});sync();}}<\/script></body>
+</body>
 </html>
 `);
 </script>
