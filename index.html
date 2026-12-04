@@ -3412,11 +3412,13 @@ INGRESAR
 
     <section class="home-section" id="homeRespaldoSection" style="display:none">
       <div class="home-section-head"><div><div class="home-section-kicker">ADMINISTRACIÓN · MANTENIMIENTO</div><h2 style="color:white">Respaldo y almacenamiento</h2></div></div>
+      <div class="home-admin-card-grid">
       <button id="btnRespaldoAlmacenamiento" class="home-card home-data" style="display:none" onclick="location.href='respaldo-almacenamiento.html'">
         <span class="home-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg></span>
         <span class="home-card-text"><span class="tituloBoton">Centro de Respaldo y Almacenamiento</span><span class="subtituloBoton">Protege tus evidencias · PDF históricos y fotografías organizados por fecha</span></span><span class="home-arrow" aria-hidden="true">›</span>
       </button>
       <button id="btnPortalUsers" class="home-card home-data" style="display:none" onclick="administrarUsuarios()"><span class="home-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="7" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3M16 4a3 3 0 0 1 0 6M17 13a5 5 0 0 1 4 5v2"/></svg></span><span class="home-card-text"><span class="tituloBoton">Administración de usuarios</span><span class="subtituloBoton">Crear y gestionar visualizadores</span></span><span class="home-arrow">›</span></button>
+      </div>
     </section>
     <section class="home-section home-section-data" id="homeConcentradosSection">
       <div class="home-section-head">
@@ -3987,7 +3989,7 @@ const moduleButtons = {
 }
   ;
 function visibility(el,allowed){
-    if(el)el.style.setProperty('display',allowed?(el.classList.contains('home-card') && !el.id.startsWith('btnExcel')?'grid':'block'):'none','important');
+    if(el)el.style.setProperty('display',allowed?(el.classList.contains('home-card')?'grid':'block'):'none','important');
     }
 for(const [id,path] of Object.entries(moduleButtons))visibility(document.getElementById(id),PortalAuth.canAccess(path));
 const admin=PortalAuth.isAdmin();
@@ -6550,6 +6552,158 @@ html.smo-session-pending body:has(#loginBox:not(.hidden))::before,html.smo-sessi
 #viewerPanel button.viewer-eliminar{color:#a12b32}
 #viewerPanel button.viewerAction:focus-visible{outline:2px solid #426486;outline-offset:2px}
 @media(max-width:600px){#viewerPanel{padding:12px}#viewerPanel .viewerStats div{padding:6px}#viewerPanel h2{font-size:18px}}
+</style>
+<style id="smo-desktop-home-wide">
+/* Ajuste exclusivo del Home en escritorio. No modifica visibilidad ni permisos. */
+@media (min-width: 981px) {
+  #homeBox {
+    --home-desktop-width: min(94%, 1800px);
+    --home-desktop-gutter: max(3%, calc((100% - 1800px) / 2));
+  }
+  #homeBox .home-topbar,
+  #homeBox .home-hero-copy,
+  #homeBox .home-section:not(.home-section-data) {
+    width: var(--home-desktop-width) !important;
+    max-width: none !important;
+  }
+  #homeBox .home-header {
+    height: 220px !important;
+    min-height: 220px !important;
+  }
+  #homeBox .home-topbar {
+    height: 60px !important;
+  }
+  #homeBox .home-hero-copy {
+    margin: 20px auto 0 !important;
+  }
+  #homeBox .home-kicker-row {
+    margin-bottom: 10px !important;
+  }
+  #homeBox .home-title {
+    font-size: clamp(36px, 3vw, 48px) !important;
+    letter-spacing: -1.8px !important;
+    line-height: 1.05 !important;
+  }
+  #homeBox .home-section:not(.home-section-data) {
+    margin: 0 auto 24px !important;
+  }
+  #homeBox #homeTemplatesSection {
+    margin-top: 0 !important;
+    padding-top: 20px !important;
+  }
+  #homeBox .home-section-head {
+    margin-bottom: 10px !important;
+  }
+  #homeBox #homeTemplatesSection .home-grid,
+  #homeBox #homeDashboardsSection .home-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    grid-auto-rows: minmax(96px, auto) !important;
+    gap: 12px !important;
+  }
+  #homeBox #homeTemplatesSection .home-card,
+  #homeBox #homeDashboardsSection .home-card {
+    height: auto !important;
+    min-height: 96px !important;
+  }
+  #homeBox .home-section.home-section-data {
+    padding: 24px var(--home-desktop-gutter) 28px !important;
+  }
+  #homeBox .home-section.home-section-data .home-grid-data {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    grid-auto-rows: minmax(96px, auto) !important;
+  }
+  #homeBox .home-section.home-section-data .home-grid-data .home-card {
+    height: auto !important;
+    min-height: 96px !important;
+  }
+  #homeBox .home-footer {
+    padding: 0 var(--home-desktop-gutter) !important;
+    min-height: 44px !important;
+  }
+  #homeBox #homeRespaldoSection :is(#btnRespaldoAlmacenamiento, #btnPortalUsers) {
+    width: calc(50% - 8px) !important;
+    min-height: 96px !important;
+    height: auto !important;
+    margin-bottom: 10px !important;
+  }
+  #homeBox #homeRespaldoSection .home-section-head h2 {
+    color: #17365e !important;
+  }
+}
+@media (min-width: 1400px) {
+  #homeBox #homeTemplatesSection .home-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  }
+  #homeBox #homeDashboardsSection .home-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+  }
+}
+</style>
+<style id="smo-admin-cards-soft-orange">
+/* Solo tarjetas administrativas; conserva la visibilidad controlada por PortalAuth. */
+#homeBox #homeRespaldoSection :is(#btnRespaldoAlmacenamiento, #btnPortalUsers) {
+  background: #fff3e6 !important;
+  border: 1px solid #e8c49d !important;
+}
+#homeBox #homeRespaldoSection :is(#btnRespaldoAlmacenamiento, #btnPortalUsers) .home-card-icon {
+  background: #f9e2ca !important;
+  color: #92501f !important;
+}
+#homeBox #homeRespaldoSection :is(#btnRespaldoAlmacenamiento, #btnPortalUsers):hover {
+  background: #ffead5 !important;
+  border-color: #d8a36d !important;
+}
+@media (min-width: 981px) {
+  #homeBox #homeRespaldoSection {
+    position: relative;
+  }
+  #homeBox #homeRespaldoSection :is(#btnRespaldoAlmacenamiento, #btnPortalUsers) {
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 96px !important;
+    height: auto !important;
+    margin: 0 !important;
+  }
+  #homeBox #homeRespaldoSection .home-admin-card-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+</style>
+<style id="smo-compact-data-admin">
+/* Concentrados: icono y texto en una sola fila. */
+#homeBox #homeConcentradosSection .home-grid-data .home-card {
+  display: grid !important;
+  grid-template-columns: 42px minmax(0, 1fr) !important;
+  grid-template-rows: auto !important;
+  align-items: center !important;
+  justify-items: start !important;
+  gap: 12px !important;
+  text-align: left !important;
+}
+#homeBox #homeConcentradosSection .home-card-icon {
+  grid-area: 1 / 1 !important;
+  position: static !important;
+  margin: 0 !important;
+}
+#homeBox #homeConcentradosSection .home-card-text {
+  grid-area: 1 / 2 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  text-align: left !important;
+}
+/* Administracion: dos tarjetas compactas sin ocupar todo el ancho. */
+@media (min-width: 981px) {
+  #homeBox #homeRespaldoSection .home-admin-card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    max-width: 1000px !important;
+    width: 100% !important;
+  }
+}
 </style>
 <dialog id="viewerPanel" aria-labelledby="viewerTitle">
  <div class="viewerHead"><div><h2 id="viewerTitle">Administración de visualizadores</h2><p>Gestión de usuarios, accesos y contraseñas</p></div><button type="button" id="viewerClose">Cerrar</button></div>
