@@ -6,18 +6,28 @@
 <title>PortalSMO</title>
 <link rel="preconnect" href="https://mefshrfkdtmvfrcpzumi.supabase.co">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<script src="portal-auth.js"></script>
+<script src="portal-auth.js?v=20261205-loading2"></script>
 </head>
 <body>
 <style>
-.portal-loading{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;opacity:0;animation:portal-show 0s 700ms forwards}
-.portal-loading span{width:24px;height:24px;border:3px solid #e5e7eb;border-top-color:#64748b;border-radius:50%;animation:portal-spin .8s linear infinite}
-@keyframes portal-show{to{opacity:1}}
-@keyframes portal-spin{to{transform:rotate(360deg)}}
-@media(prefers-reduced-motion:reduce){.portal-loading span{animation:none}}
+.portal-loading{position:fixed;inset:0;display:grid;place-content:center;text-align:center;gap:12px;font:14px Arial;color:#334155;background:#fff}
+.portal-loading button{padding:9px 16px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#08264f;cursor:pointer}
 </style>
-<div class="portal-loading" role="status" aria-label="Cargando"><span aria-hidden="true"></span></div>
+<div class="portal-loading" role="status" aria-live="polite"><span>Validando acceso…</span><button type="button" hidden onclick="location.reload()">Reintentar</button></div>
 <script>
+(function(){
+  function aviso(){
+    const el=document.querySelector('.portal-loading');
+    if(!el)return;
+    el.querySelector('span').textContent='No se ha podido completar la carga. Comprueba tu conexión y reintenta.';
+    el.querySelector('button').hidden=false;
+  }
+  setTimeout(aviso,15000);
+  window.addEventListener('portal-auth-load-error',aviso);
+  if(typeof window.PortalAuthRender!=='function'){
+    window.PortalAuthRender=function(){aviso();};
+  }
+})();
 PortalAuthRender(`<!DOCTYPE html>
 <html lang="es">
 <head>
@@ -6939,7 +6949,7 @@ body.qa-dialog-open{
       <div id="coincidencias" class="sync-note smo-coincidencias-compacto" aria-live="polite">Carga ambos archivos para relacionar automáticamente CARRIER MOVE ID con Shipment (o CARRIER cuando el archivo no tenga esa columna).</div>
       <div class="smo-program-subhead"><div><strong>Buscar unidad</strong></div></div>
       <div class="smo-program-search"><div class="smo-search-symbol">⌕</div><div class="field"><input id="buscarUnidad" placeholder="Unidad, puerta o Carrier Move ID…" oninput="filtrarUnidades()"></div></div>
-      <div id="contadorPuertas" class="muted"></div><div class="unit-list-head"><span>Puerta</span><span>Unidad de envío</span><span>Cliente</span></div><div id="listaUnidades" class="unit-list"></div>
+      <div id="actualizacionListado" class="file-status empty" role="status">Listado pendiente de actualizar.</div><button type="button" class="btn btn-secondary btn-small" onclick="cargarProgramacionCompartida()">Actualizar listado</button><div id="contadorPuertas" class="muted"></div><div class="unit-list-head"><span>Puerta</span><span>Unidad de envío</span><span>Cliente</span></div><div id="listaUnidades" class="unit-list"></div>
     </div>
   </section>
 </main>
@@ -6947,9 +6957,10 @@ body.qa-dialog-open{
 <main class="wrap hidden smo-modern-view" id="vistaAuditoria"><div class="smo-view-hero"><div><span class="smo-view-eyebrow">INSPECCIÓN OPERATIVA · QA SMO</span><h3>Control de auditoría de embarque</h3><p>Verifica las condiciones de la unidad, la mercancía y los requerimientos especiales antes del cierre.</p></div><div class="smo-view-hero-side"><span>01 · Datos</span><span>02 · Inspección</span><span>03 · Cierre</span></div></div>
   <div class="audit-toolbar"><button class="btn btn-secondary btn-small" onclick="irVista('continuar')">← Volver</button><span id="estadoGuardado" class="qa-guardado-estado">Borrador local</span><span class="spacer"></span><button class="btn btn-primary btn-small" onclick="guardarAvanceManual()">Guardar avance</button></div>
   <section class="card">
-    <div class="card-head"><h2><span class="section-number">01</span> Datos generales</h2><small id="folioAuditoria">Nueva auditoría</small></div>
+    <div class="card-head"><h2><span class="section-number">01</span> Datos generales</h2></div>
     <div class="card-body"><div class="data-grid" id="datosGenerales"></div><div class="data-grid" id="datosOperativos"></div></div>
   </section>
+  <section id="loggerEvidencias" class="card photo-section hidden" aria-label="Evidencias obligatorias de Data Logger"></section>
   <section class="card">
     <div class="card-head"><h2><span class="section-number">02</span> Auditoría de unidad</h2><small>15 puntos · inspección interior previa a carga</small></div>
     <div class="card-body"><div id="checkUnidadProgreso" class="check-progress" aria-live="polite"></div><div id="checkUnidad" class="check-grid"></div><div id="fumigacionCampos" class="data-grid" style="margin-top:12px"></div>
@@ -6959,7 +6970,7 @@ body.qa-dialog-open{
   <section class="card">
     <div class="card-head"><h2><span class="section-number">03</span> Auditoría de embarque</h2><small id="embarqueTipoChecklist">Checklist según tipo de embarque</small></div>
     <div class="card-body"><div id="checkEmbarqueProgreso" class="check-progress" aria-live="polite"></div><div id="checkEmbarque" class="check-grid"></div>
-      <div class="photo-section"><div class="photo-head"><b>Evidencia fotográfica de embarque</b><button class="btn btn-secondary btn-small" onclick="abrirCamara('embarque')">＋ Tomar fotografía</button></div><div id="fotosEmbarque" class="photo-grid"></div></div><div id="loggerEvidencias" class="photo-section hidden"></div>
+      <div class="photo-section"><div class="photo-head"><b>Evidencia fotográfica de embarque</b><button class="btn btn-secondary btn-small" onclick="abrirCamara('embarque')">＋ Tomar fotografía</button></div><div id="fotosEmbarque" class="photo-grid"></div></div>
     </div>
   </section>
   <section class="card">
@@ -7150,10 +7161,17 @@ function formatoCarga(v){const t=String(v??"").trim();return /^\\d+(?:[.,]\\d+)?
 function normalizarHeader(v){return String(v??"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").trim().toUpperCase().replace(/\\s+/g," ");}
 function leerHoja(wb){const ws=wb.Sheets[wb.SheetNames[0]];return XLSX.utils.sheet_to_json(ws,{defval:"",raw:false});}
 function setFileMeta(tipo,row){const el=$(tipo==="patio"?"metaPatio":"metaPrioridades");if(!el)return;if(!row){el.textContent="Sin archivo compartido todavía.";return;}const fecha=row.updated_at?new Date(row.updated_at).toLocaleString():"fecha no disponible";el.textContent=\`Última actualización: \${fecha} · Usuario: \${row.updated_by||"No identificado"}\`;}
-async function cargarProgramacionCompartida(){try{const {data,error}=await sb.from(PROGRAMACION_TABLE).select("tipo,nombre_archivo,ruta_storage,updated_at,updated_by").in("tipo",["patio","prioridades"]);if(error)throw error;for(const tipo of ["patio","prioridades"]){const meta=(data||[]).find(x=>x.tipo===tipo);setFileMeta(tipo,meta);if(!meta)continue;const {data:blob,error:downloadError}=await sb.storage.from(PROGRAMACION_BUCKET).download(meta.ruta_storage);if(downloadError)throw downloadError;const file=new File([blob],meta.nombre_archivo||\`\${tipo}.xlsx\`);await procesarExcel(tipo,file,false);} }catch(e){["patio","prioridades"].forEach(t=>{const el=$(t==="patio"?"metaPatio":"metaPrioridades");if(el)el.textContent="No se pudo cargar la programación. Intenta nuevamente o contacta al administrador.";});console.warn("Programación compartida:",e.message);}}
+async function cargarProgramacionCompartida(){const aviso=$("actualizacionListado");aviso.className="file-status loading";aviso.textContent="Consultando programación compartida…";try{const {data,error}=await sb.from(PROGRAMACION_TABLE).select("tipo,nombre_archivo,ruta_storage,updated_at,updated_by").in("tipo",["patio","prioridades"]);if(error)throw error;for(const tipo of ["patio","prioridades"]){const meta=(data||[]).find(x=>x.tipo===tipo);setFileMeta(tipo,meta);if(!meta)continue;const {data:blob,error:downloadError}=await sb.storage.from(PROGRAMACION_BUCKET).download(meta.ruta_storage);if(downloadError)throw downloadError;const file=new File([blob],meta.nombre_archivo||\`\${tipo}.xlsx\`);await procesarExcel(tipo,file,false);} aviso.className="file-status ok";aviso.textContent="Consulta completada · "+new Date().toLocaleString()+" · "+(data||[]).length+" de 2 archivos disponibles"; }catch(e){aviso.className="file-status error";aviso.textContent="No se pudo actualizar el listado.";["patio","prioridades"].forEach(t=>{const el=$(t==="patio"?"metaPatio":"metaPrioridades");if(el)el.textContent="No se pudo cargar la programación. Intenta nuevamente o contacta al administrador.";});console.warn("Programación compartida:",e.message);}}
 async function guardarProgramacionCompartida(tipo,file){
  if(PortalAuth.role()==="VISUALIZADOR") return;const ruta=\`\${tipo}/\${tipo}_\${Date.now()}_\${file.name.replace(/[^a-zA-Z0-9._-]/g,"_")}\`;const {error:upError}=await sb.storage.from(PROGRAMACION_BUCKET).upload(ruta,file,{upsert:true,contentType:file.type||"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});if(upError)throw upError;const row={tipo,nombre_archivo:file.name,ruta_storage:ruta,updated_at:new Date().toISOString(),updated_by:userName()};const {error}=await sb.from(PROGRAMACION_TABLE).upsert(row,{onConflict:"tipo"});if(error)throw error;const {data}=await sb.from(PROGRAMACION_TABLE).select("tipo,nombre_archivo,ruta_storage,updated_at,updated_by").eq("tipo",tipo).single();setFileMeta(tipo,data);}
-async function leerExcel(tipo,file){if(!file)return;try{await procesarExcel(tipo,file,true);}catch(e){toast(e.message);}}
+async function leerExcel(tipo,file){
+ if(!file)return;
+ const el=$(tipo==="patio"?"estadoPatio":"estadoPrioridades"), aviso=$("actualizacionListado");
+ el.className="file-status loading";el.textContent="Procesando archivo…";aviso.textContent="Actualizando listado…";aviso.className="file-status loading";
+ try{await procesarExcel(tipo,file,true);el.className="file-status ok";aviso.className="file-status ok";aviso.textContent="Listado actualizado · "+new Date().toLocaleString()+(PortalAuth.role()==="VISUALIZADOR"?" · Solo en este dispositivo":" · Archivo compartido guardado");toast("Excel procesado correctamente");}
+ catch(e){el.className="file-status error";el.textContent="Error: "+e.message;aviso.className="file-status error";aviso.textContent="Actualización no completada. Revisa el archivo o la conexión.";toast(e.message);}
+ finally{$(tipo==="patio"?"excelPatio":"excelPrioridades").value="";}
+}
 async function procesarExcel(tipo,file,guardarCompartido){
   if(!file)return;
   try{
@@ -7171,7 +7189,7 @@ async function procesarExcel(tipo,file,guardarCompartido){
       const patioAnterior=patioRows.slice();
       patioRows=rows.map(r=>{const o={};required.forEach(h=>o[h]=String(r[map[h]]??"").trim());o["CARRIER ID"]=String((carrierColB?r[carrierColB]:"")??"").trim();o["PERCENT LOADED"]=formatoCarga(r[map["PERCENT LOADED"]]);return o;}).filter(r=>r["YARD LOCATION"]||r["CARRIER MOVE ID"]||r["TRAILER NUMBER"]);
       const clavesActuales=new Set(patioRows.map(p=>normalizarClaveCruce(p["CARRIER MOVE ID"]).flex));for(const p of patioAnterior){const k=normalizarClaveCruce(p["CARRIER MOVE ID"]).flex;if(k&&!clavesActuales.has(k)){patioRows.push({...p,"PERCENT LOADED":"","FUERA DE LISTADO":true});clavesActuales.add(k);}}
-      $("estadoPatio").className="file-status success";
+      $("estadoPatio").className="file-status ok";
       $("estadoPatio").textContent=\`\${file.name} · \${patioRows.length} registros · encabezados validados\`;
     }else{
       const matrix=XLSX.utils.sheet_to_json(ws,{header:1,defval:"",raw:false});
@@ -7212,7 +7230,7 @@ async function procesarExcel(tipo,file,guardarCompartido){
         TEORICA:val(row,ix.TEORICA),OMP:val(row,ix.OMP), PHC: hmap["CODE PHC"]===undefined?null:val(row,hmap["CODE PHC"]), LOGGER:val(row,col(["DATA LOGGER","DATA-LOGGER","DATALOGGER","REQUIERE DATA LOGGER"],null))
       })).filter(r=>Object.values(r).some(v=>v!==""&&v!==null));
       if(!prioridadRows.length)throw Error("No se encontraron registros de embarque en Excel 2.");
-      $("estadoPrioridades").className="file-status success";
+      $("estadoPrioridades").className="file-status ok";
       $("estadoPrioridades").textContent=\`\${file.name} · \${prioridadRows.length} registros · Shipment/CARRIER, UE, cliente, teórica y OMP leídos\`;
     }
     if(guardarCompartido)await guardarProgramacionCompartida(tipo,file);
@@ -7252,7 +7270,7 @@ function datosPrioridad(p){
   const fisico=tiposGP[flag]||(/SLIP[ -]?SHEET/.test(tipo)?"SLIP SHEET":/GRANEL/.test(tipo)?"GRANEL":/PALET|PALLET/.test(tipo)?"PALETIZADO":"POR CONFIRMAR");
   const logger=normalizarHeader(p.LOGGER), texto=normalizarHeader([p["TIPO DE EMBARQUE"],p.CLIENTE,p.COLUMNA_J].join(" "));
   const requiere=/^(NO|N|0|FALSE|NO APLICA)$/.test(logger)?"NO":logger?"SÍ":/DATA[ -]?LOGGER/.test(texto)&&!/SIN DATA[ -]?LOGGER|NO REQUIERE DATA[ -]?LOGGER/.test(texto)?"SÍ":"NO";
-  return {tipo_fisico:fisico,phc_code:p.PHC==null?"POR CONFIRMAR":String(p.PHC).trim()?"SÍ":"NO",data_logger:requiere};
+  return {tipo_fisico:fisico,phc_code:p.PHC==null?"POR CONFIRMAR":String(p.PHC).trim()?"SÍ":"NO",data_logger:p.PHC!=null&&String(p.PHC).trim()?"SÍ":requiere};
 }
 function preguntasAplicables(items,section,datos){
   if(section!=="embarque")return items;
@@ -7260,11 +7278,17 @@ function preguntasAplicables(items,section,datos){
   const exclusivas=["Integridad de tarimas","Cajas sobresalientes","Altura de estiba","Emplayado","Identificación de tarima (LPN)","Mezcla de productos"];
   return tipo==="GRANEL"||tipo==="SLIP SHEET"?items.filter(x=>!exclusivas.includes(x)):items;
 }
+function guardarSerieLogger(k,v){
+  if(!audit||audit.estado==="FINALIZADA")return;
+  audit.datos[k]=v;scheduleSave();
+}
 function renderLogger(){
   const el=$("loggerEvidencias");if(!el)return;
   el.classList.toggle("hidden",audit.datos.data_logger!=="SÍ");
   if(audit.datos.data_logger!=="SÍ"){el.innerHTML="";return;}
-  el.innerHTML='<b>Evidencias obligatorias de Data Logger</b>'+Object.entries(LOGGER_FOTOS).map(([k,l])=>\`<div class="photo-section"><div class="photo-head"><b>\${l}</b><button type="button" class="btn btn-secondary btn-small" onclick="abrirCamara('\${k}')">Tomar fotografía</button></div><div class="photo-grid">\${(audit.fotos[k]||[]).map((p,i)=>\`<div class="photo-thumb"><img src="\${esc(p.data||p.url||"")}" alt="\${l}"><button type="button" onclick="eliminarFoto('\${k}',\${i})">×</button></div>\`).join("")||'<span class="muted">Pendiente</span>'}</div></div>\`).join("");
+  const active=document.activeElement;
+  if(active&&el.contains(active)&&active.matches("input[data-logger-serie]"))return;
+  el.innerHTML='<div class="logger-heading"><b>Data Logger</b><small>2 series · evidencias de inicio y final</small></div><div class="logger-series">'+[1,2].map(n=>\`<div class="field"><label for="loggerSerie\${n}">Número de serie del Data Logger \${n}</label><input data-logger-serie id="loggerSerie\${n}" type="text" autocomplete="off" maxlength="100" value="\${esc(audit.datos["logger_serie_"+n]||"")}" oninput="guardarSerieLogger('logger_serie_\${n}',this.value)"></div>\`).join("")+'</div><div class="logger-photos">'+Object.entries(LOGGER_FOTOS).filter(([k])=>k!=="logger_serie"||(audit.fotos[k]||[]).length).map(([k,l])=>\`<div class="logger-photo"><div class="photo-head"><b>\${l}</b><button type="button" class="btn btn-secondary btn-small" onclick="abrirCamara('\${k}')">Cámara</button></div><div class="photo-grid">\${(audit.fotos[k]||[]).map((p,i)=>\`<div class="photo-thumb"><img src="\${esc(p.data||p.url||"")}" alt="\${l}"><span class="qa-photo-status">\${p.url?"Subida":"Pendiente de sincronizar"}</span><button type="button" onclick="eliminarFoto('\${k}',\${i})">×</button></div>\`).join("")||'<span class="muted">Pendiente</span>'}</div></div>\`).join("")+'</div>';
 }
 function renderDatosOperativos(){
   $("datosOperativos").innerHTML=[["TIPO FÍSICO","tipo_fisico"],["PHC CODE","phc_code"],["DATA LOGGER","data_logger"],["PORCENTAJE DE CARGA","porcentaje_carga"]].map(([l,k])=>\`<div class="data-tile"><span>\${l}</span><b>\${esc(audit.datos[k]||"Sin dato")}</b></div>\`).join("");
@@ -7320,7 +7344,6 @@ function cambiarFumigacion(k,v){
 }
 function renderAudit(){
   renderFumigacion();renderDatosOperativos();
-  $("folioAuditoria").textContent=audit.id.slice(0,8).toUpperCase();
   $("datosGenerales").innerHTML=[["CORTINA","cortina"],["UE","ue"],["CARRIER ID","carrier_id"],["OMP","omp"],["TEÓRICA","teorica"],["TIPO DE EMBARQUE","tipo"],["CLIENTE","cliente"],["LÍNEA DE TRANSPORTE","linea"],["ECO DE CAJA","eco"]].map(([l,k])=>\`<div class="data-tile"><span>\${l}</span><b>\${esc(audit.datos[k]||"—")}</b></div>\`).join("");
   renderChecks("checkUnidad",CHECK_UNIDAD,"unidad");renderChecks("checkEmbarque",CHECK_EMBARQUE,"embarque");renderPhotos();renderHallazgos();$("observacionesFinales").value=audit.observaciones||"";updateResult();
 }
@@ -7338,19 +7361,19 @@ function renderChecks(id,items,section){
       <div class="field"><label>Clasificación del hallazgo</label><select onchange="actualizarHallazgo('\${h.id}','clasificacion',this.value)"><option value="">Seleccionar clasificación</option>\${["CRÍTICO","MAYOR","MENOR","OBSERVACIÓN"].map(v=>\`<option value="\${v}" \${h.clasificacion===v?"selected":""}>\${v}</option>\`).join("")}</select></div>
       <div class="field"><label>Descripción del hallazgo</label><textarea rows="3" placeholder="Describe la desviación detectada…" oninput="actualizarHallazgo('\${h.id}','descripcion',this.value)">\${esc(h.descripcion||d.observaciones||"")}</textarea></div>
       \${campoReparacion(h)}<div class="photo-head"><b>Evidencia fotográfica (opcional)</b><button type="button" class="btn btn-secondary btn-small" onclick="abrirCamara('hallazgo:\${h.id}')">＋ Cámara</button></div>
-      <div class="photo-grid">\${(h.fotos||[]).map((ph,j)=>\`<div class="photo-thumb"><img src="\${ph.data||ph.url||""}" alt="Evidencia del hallazgo"><button type="button" onclick="eliminarFotoHallazgo('\${h.id}',\${j})">×</button></div>\`).join("")}</div>
+      <div class="photo-grid">\${(h.fotos||[]).map((ph,j)=>\`<div class="photo-thumb"><img src="\${ph.data||ph.url||""}" alt="Evidencia del hallazgo"><span class="qa-photo-status">\${ph.url?"Subida":"Pendiente de sincronizar"}</span><button type="button" onclick="eliminarFotoHallazgo('\${h.id}',\${j})">×</button></div>\`).join("")}</div>
       <button type="button" class="btn btn-secondary btn-small" onclick="eliminarHallazgo('\${h.id}')">Eliminar este hallazgo</button>
     </div>\`:"";
-    return \`<div class="check-item \${d.respuesta?"check-answered":""} \${d.respuesta==="NO CUMPLE"?"check-failed":""}"><div class="check-title"><span class="check-index">\${index+1}</span>\${esc(name)}</div><div class="check-question">\${esc(CHECK_PREGUNTAS[section]?.[name]||name)}</div><div class="choice-row">\${["CUMPLE","NO CUMPLE","NO APLICA"].map(v=>\`<label class="choice"><input type="radio" name="\${section}_\${esc(name)}" \${d.respuesta===v?"checked":""} onchange="setCheck('\${section}','\${esc(name)}','respuesta','\${v}')"><span>\${v}</span></label>\`).join("")}</div>\${d.respuesta==="NO CUMPLE"?\`<textarea placeholder="Observaciones de esta desviación" oninput="setCheckObservation('\${section}','\${esc(name)}',this.value)">\${esc(d.observaciones||"")}</textarea><button type="button" class="btn btn-secondary btn-small" onclick="hallazgoDesdeCheck('\${section}','\${esc(name)}')">\${h?"✓ Hallazgo vinculado":"＋ Agregar hallazgo aquí"}</button>\${hallazgoInline}\`:""}</div>\`;
+    return \`<div class="check-item \${d.respuesta?"check-answered":""} \${d.respuesta==="NO CUMPLE"?"check-failed":""}"><div class="check-title"><span class="check-index">\${index+1}</span>\${esc(CHECK_PREGUNTAS[section]?.[name]||name)}</div><div class="choice-row">\${["CUMPLE","NO CUMPLE","NO APLICA"].map(v=>\`<label class="choice"><input type="radio" name="\${section}_\${esc(name)}" \${d.respuesta===v?"checked":""} onchange="setCheck('\${section}','\${esc(name)}','respuesta','\${v}')"><span>\${v}</span></label>\`).join("")}</div>\${d.respuesta==="NO CUMPLE"?\`<textarea placeholder="Observaciones de esta desviación" oninput="setCheckObservation('\${section}','\${esc(name)}',this.value)">\${esc(d.observaciones||"")}</textarea><button type="button" class="btn btn-secondary btn-small" onclick="hallazgoDesdeCheck('\${section}','\${esc(name)}')">\${h?"✓ Hallazgo vinculado":"＋ Agregar hallazgo aquí"}</button>\${hallazgoInline}\`:""}</div>\`;
   }).join("");
 }
 function setCheckObservation(section,name,value){audit[section][name]=audit[section][name]||{};audit[section][name].observaciones=value;scheduleSave();}
 function setCheck(section,name,key,value){audit[section][name]=audit[section][name]||{};audit[section][name][key]=value;renderChecks(section==="unidad"?"checkUnidad":"checkEmbarque",section==="unidad"?CHECK_UNIDAD:CHECK_EMBARQUE,section);updateResult();scheduleSave();}
-function renderPhotos(){renderLogger();["unidad","embarque"].forEach(k=>{$("fotos"+(k==="unidad"?"Unidad":"Embarque")).innerHTML=(audit.fotos[k]||[]).map((p,i)=>\`<div class="photo-thumb"><img src="\${p.data||p.url||""}" alt="Evidencia"><button onclick="eliminarFoto('\${k}',\${i})">×</button></div>\`).join("")||'<span class="muted">Sin fotografías (opcional).</span>';});}
+function renderPhotos(){renderLogger();["unidad","embarque"].forEach(k=>{$("fotos"+(k==="unidad"?"Unidad":"Embarque")).innerHTML=(audit.fotos[k]||[]).map((p,i)=>\`<div class="photo-thumb"><img src="\${p.data||p.url||""}" alt="Evidencia"><span class="qa-photo-status">\${p.url?"Subida":"Pendiente de sincronizar"}</span><button onclick="eliminarFoto('\${k}',\${i})">×</button></div>\`).join("")||'<span class="muted">Sin fotografías (opcional).</span>';});}
 function abrirCamara(target){cameraTarget=target;facing="environment";iniciarStream();}
 async function iniciarStream(){try{stream?.getTracks().forEach(t=>t.stop());stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facing},width:{ideal:1600}},audio:false});$("cameraVideo").srcObject=stream;$("cameraOverlay").classList.add("show");$("cameraError").textContent="";}catch(e){$("cameraError").textContent="No fue posible abrir la cámara. Verifica permisos y usa HTTPS.";}}
 async function cambiarCamara(){facing=facing==="environment"?"user":"environment";await iniciarStream();}
-function capturarFoto(){if(LOGGER_FOTOS[cameraTarget]&&(audit.fotos[cameraTarget]||[]).length){toast("Elimina la fotografía anterior para sustituirla.");return;}if(cameraTarget.startsWith("hallazgo:")){const h=audit?.hallazgos?.find(x=>x.id===cameraTarget.split(":")[1]);if((h?.fotos||[]).length>=4){toast("Máximo 4 fotografías por hallazgo.");return;}}const v=$("cameraVideo");if(!v.videoWidth)return;const c=document.createElement("canvas");const scale=Math.min(1,960/v.videoWidth);c.width=Math.round(v.videoWidth*scale);c.height=Math.round(v.videoHeight*scale);c.getContext("2d").drawImage(v,0,0,c.width,c.height);const data=c.toDataURL("image/jpeg",.68);if(cameraTarget.startsWith("hallazgo:")){const id=cameraTarget.split(":")[1];const h=audit.hallazgos.find(x=>x.id===id);if(h){h.fotos=h.fotos||[];h.fotos.push({data,nombre:\`hallazgo_\${Date.now()}.jpg\`});renderHallazgos();}}else{(audit.fotos[cameraTarget]||=[]).push({data,nombre:\`\${cameraTarget}_\${Date.now()}.jpg\`});renderPhotos();}cerrarCamara();scheduleSave();}
+function capturarFoto(){if(LOGGER_FOTOS[cameraTarget]&&(audit.fotos[cameraTarget]||[]).length){toast("Elimina la fotografía anterior para sustituirla.");return;}if(cameraTarget.startsWith("hallazgo:")){const h=audit?.hallazgos?.find(x=>x.id===cameraTarget.split(":")[1]);if((h?.fotos||[]).length>=4){toast("Máximo 4 fotografías por hallazgo.");return;}}const v=$("cameraVideo");if(!v.videoWidth)return;const c=document.createElement("canvas");const scale=Math.min(1,960/v.videoWidth);c.width=Math.round(v.videoWidth*scale);c.height=Math.round(v.videoHeight*scale);c.getContext("2d").drawImage(v,0,0,c.width,c.height);const data=c.toDataURL("image/jpeg",.68);if(cameraTarget.startsWith("hallazgo:")){const id=cameraTarget.split(":")[1];const h=audit.hallazgos.find(x=>x.id===id);if(h){h.fotos=h.fotos||[];h.fotos.push({data,nombre:\`hallazgo_\${Date.now()}.jpg\`});renderHallazgos();renderChecks("checkUnidad",CHECK_UNIDAD,"unidad");renderChecks("checkEmbarque",CHECK_EMBARQUE,"embarque");}}else{(audit.fotos[cameraTarget]||=[]).push({data,nombre:\`\${cameraTarget}_\${Date.now()}.jpg\`});renderPhotos();}cerrarCamara();toast("Foto capturada · pendiente de sincronizar");scheduleSave();}
 function cerrarCamara(){$("cameraOverlay").classList.remove("show");stream?.getTracks().forEach(t=>t.stop());stream=null;}
 function eliminarFoto(k,i){audit.fotos[k].splice(i,1);renderPhotos();scheduleSave();}
 function separarAlturaTarima(valor){
@@ -7857,7 +7880,7 @@ function renderHallazgos(){
     const label=origen.slice(1).join(":");
     return \`<div class="hallazgo-resumen-item"><span class="hallazgo-resumen-num">\${i+1}</span><div><b>\${esc(label)}</b><div class="muted">\${esc(h.clasificacion||"Pendiente de clasificación")}\${h.descripcion?" · "+esc(h.descripcion):""}</div></div><button type="button" class="btn btn-secondary btn-small" onclick="irHallazgoChecklist('\${h.id}')">Ver</button></div>\`;
   }).join("")}</div>\`:'<div class="muted">Sin hallazgos del checklist.</div>';
-  const extras=manual.map((h,i)=>\`<div class="finding-card"><div class="finding-head"><b>Hallazgo adicional \${i+1}</b><button type="button" class="btn btn-secondary btn-small" onclick="eliminarHallazgo('\${h.id}')">Eliminar</button></div><div class="field"><label>Clasificación del hallazgo</label><select onchange="actualizarHallazgo('\${h.id}','clasificacion',this.value)"><option value="">Seleccionar</option>\${["CRÍTICO","MAYOR","MENOR","OBSERVACIÓN"].map(x=>\`<option \${h.clasificacion===x?"selected":""}>\${x}</option>\`).join("")}</select></div><div class="field"><label>Descripción</label><textarea rows="2" oninput="actualizarHallazgo('\${h.id}','descripcion',this.value)">\${esc(h.descripcion||"")}</textarea></div>\${campoReparacion(h)}<div class="photo-head"><b>Evidencia (opcional)</b><button type="button" class="btn btn-secondary btn-small" onclick="abrirCamara('hallazgo:\${h.id}')">＋ Cámara</button></div><div class="photo-grid">\${(h.fotos||[]).map((p,j)=>\`<div class="photo-thumb"><img src="\${p.data||p.url||""}" alt="Evidencia"><button type="button" onclick="eliminarFotoHallazgo('\${h.id}',\${j})">×</button></div>\`).join("")}</div></div>\`).join("");
+  const extras=manual.map((h,i)=>\`<div class="finding-card"><div class="finding-head"><b>Hallazgo adicional \${i+1}</b><button type="button" class="btn btn-secondary btn-small" onclick="eliminarHallazgo('\${h.id}')">Eliminar</button></div><div class="field"><label>Clasificación del hallazgo</label><select onchange="actualizarHallazgo('\${h.id}','clasificacion',this.value)"><option value="">Seleccionar</option>\${["CRÍTICO","MAYOR","MENOR","OBSERVACIÓN"].map(x=>\`<option \${h.clasificacion===x?"selected":""}>\${x}</option>\`).join("")}</select></div><div class="field"><label>Descripción</label><textarea rows="2" oninput="actualizarHallazgo('\${h.id}','descripcion',this.value)">\${esc(h.descripcion||"")}</textarea></div>\${campoReparacion(h)}<div class="photo-head"><b>Evidencia (opcional)</b><button type="button" class="btn btn-secondary btn-small" onclick="abrirCamara('hallazgo:\${h.id}')">＋ Cámara</button></div><div class="photo-grid">\${(h.fotos||[]).map((p,j)=>\`<div class="photo-thumb"><img src="\${p.data||p.url||""}" alt="Evidencia"><span class="qa-photo-status">\${p.url?"Subida":"Pendiente de sincronizar"}</span><button type="button" onclick="eliminarFotoHallazgo('\${h.id}',\${j})">×</button></div>\`).join("")}</div></div>\`).join("");
   box.innerHTML=\`<div class="hallazgo-resumen-titulo">\${linked.length} del checklist · \${manual.length} adicionales</div>\${summary}\${extras}\`;
 }
 function irHallazgoChecklist(id){
@@ -7884,7 +7907,7 @@ async function abrirBorradorLocal(id){const a=await operacionLocal("leer",id);if
 async function sincronizarPendientes(){if(!navigator.onLine)return;const borradores=await listarBorradoresLocales().catch(()=>[]);if(audit&&borradores.some(a=>a.id===audit.id)){await guardarAhora();return;}if(borradores.length)toast("Hay borradores locales pendientes. Entra a Continuar auditoría para sincronizarlos.");}
 window.addEventListener("online",sincronizarPendientes);
 function scheduleSave(){if(!audit||audit.estado==="FINALIZADA")return;$("estadoGuardado").textContent="Guardando en dispositivo…";guardarBorradorLocal(audit).catch(()=>{});clearTimeout(saveTimer);if(navigator.onLine)saveTimer=setTimeout(guardarAhora,1800);else $("estadoGuardado").textContent="Sin conexión · pendiente de sincronizar";}
-async function subirFotos(){const upload=async(p,path)=>{if(!p.data||p.url===p.data)return;const blob=await(await fetch(p.data)).blob();const {error}=await sb.storage.from(BUCKET).upload(path,blob,{contentType:"image/jpeg",upsert:true});if(error)throw error;p.url=sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;delete p.data;};for(const k of ["unidad","embarque",...Object.keys(LOGGER_FOTOS)]){for(const p of audit.fotos[k]||[])await upload(p,\`\${audit.id}/\${k}/\${uid()}.jpg\`);}for(const h of audit.hallazgos){for(const p of h.fotos||[])await upload(p,\`\${audit.id}/hallazgos/\${h.id}_\${uid()}.jpg\`);}}
+async function subirFotos(){const upload=async(p,path)=>{if(!p.data||p.url===p.data||!p.data.startsWith("data:"))return;const blob=await(await fetch(p.data)).blob();const {error}=await sb.storage.from(BUCKET).upload(path,blob,{contentType:"image/jpeg",upsert:true});if(error)throw error;p.url=sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;delete p.data;};for(const k of ["unidad","embarque",...Object.keys(LOGGER_FOTOS)]){for(const p of audit.fotos[k]||[])await upload(p,\`\${audit.id}/\${k}/\${uid()}.jpg\`);}for(const h of audit.hallazgos){for(const p of h.fotos||[])await upload(p,\`\${audit.id}/hallazgos/\${h.id}_\${uid()}.jpg\`);}}
 function payload(){return {datos:audit.datos,unidad:audit.unidad,embarque:audit.embarque,reqMaestro:audit.reqMaestro||null,aditamentos:audit.aditamentos,hallazgos:audit.hallazgos,fotos:audit.fotos,observaciones:audit.observaciones};}
 let guardadoEnCurso=null, cambiosPendientes=false;
 async function guardarAhora(){
@@ -7901,6 +7924,7 @@ async function guardarAhora(){
         if(!navigator.onLine){$("estadoGuardado").textContent="Sin conexión · guardado en dispositivo";break;}
         $("estadoGuardado").textContent="Sincronizando…";
         await subirFotos();
+        if(audit===actual){renderPhotos();document.querySelectorAll(".qa-photo-status").forEach(el=>{if(el.textContent==="Pendiente de sincronizar")el.textContent="Subida";});}
         const contenido=payload();
         const row={id:actual.id,estado:actual.estado==="BORRADOR"?"BORRADOR":"EN PROCESO",datos:contenido.datos,auditor:actual.auditor||userName(),payload:contenido,updated_at:new Date().toISOString()};
         const {data:remoto,error:consultaError}=await sb.from(TABLE).select("estado").eq("id",actual.id).maybeSingle();
@@ -7910,13 +7934,13 @@ async function guardarAhora(){
         if(error)throw error;
         actual.estado="EN PROCESO";
         if(!cambiosPendientes){await eliminarBorradorLocal(actual.id);$("estadoGuardado").textContent="Sincronizado · "+new Date().toLocaleTimeString();}
-      }catch(e){$("estadoGuardado").textContent="Guardado local · pendiente de sincronizar";console.warn("Sincronización pendiente",e);break;}
+      }catch(e){$("estadoGuardado").textContent="Guardado local · pendiente de sincronizar";toast("Sincronización pendiente: revisa la conexión o los permisos.");console.warn("Sincronización pendiente",e);break;}
     }while(cambiosPendientes&&audit===actual&&navigator.onLine);
   })();
   try{await guardadoEnCurso;}finally{guardadoEnCurso=null;if(cambiosPendientes&&audit===actual)scheduleSave();}
 }
 
-async function cargarAbiertas(){const el=$("listaAbiertas");el.innerHTML="Cargando registros…";try{const {data,error}=await sb.from(TABLE).select("id,estado,datos,auditor,updated_at").in("estado",["BORRADOR","EN PROCESO"]).order("updated_at",{ascending:false});if(error)throw error;const vistos=new Set();const registros=(data||[]).filter(r=>{const clave=normalizarClaveCruce(r.datos?.unidad).flex||r.id;if(vistos.has(clave))return false;vistos.add(clave);return true;});registros.sort((a,b)=>String(a.datos?.cortina||"").localeCompare(String(b.datos?.cortina||""),"es",{numeric:true}));el.innerHTML=registros.map(r=>\`<div class="open-row" data-fecha="\${esc(String(r.updated_at||"").slice(0,10))}"><span><b>\${esc(r.datos?.unidad||r.id)}</b><small>Cortina: \${esc(r.datos?.cortina||"—")} · Cliente: \${esc(r.datos?.cliente||"—")} · Unidad de envío: \${esc(r.datos?.unidad||"—")} · OMP \${esc(r.datos?.omp||"")} · Último usuario: \${esc(r.auditor||"")} · \${new Date(r.updated_at).toLocaleString()}</small></span><span class="match-pill">\${esc(r.estado)}</span><button class="btn btn-primary btn-small" onclick="abrirAuditoria('\${r.id}')">Abrir / continuar</button>\${isAdmin()?\`<button class="btn btn-secondary btn-small" onclick="eliminarAuditoria('\${r.id}')">Eliminar</button>\`:""}</div>\`).join("")||'<div class="muted">No hay auditorías abiertas.</div>';filtrarAbiertas();}catch(e){el.innerHTML=\`<div class="warning">Sin conexión. Puedes recuperar borradores guardados en este dispositivo desde el botón de abajo.</div>\`;}finally{const locales=await listarBorradoresLocales().catch(()=>[]);if(locales.length)el.insertAdjacentHTML("afterbegin",\`<div class="warning">\${locales.length} borrador(es) en este dispositivo, pendientes de sincronizar. \${locales.map(r=>\`<button class="btn btn-secondary btn-small" onclick="abrirBorradorLocal('\${r.id}')">Continuar \${esc(r.datos?.unidad||r.id)}</button>\`).join(" ")}</div>\`);}}
+async function cargarAbiertas(){const el=$("listaAbiertas");el.innerHTML="Cargando registros…";try{const {data,error}=await sb.from(TABLE).select("id,estado,datos,auditor,updated_at").in("estado",["BORRADOR","EN PROCESO"]).order("updated_at",{ascending:false});if(error)throw error;const vistos=new Set();const registros=(data||[]).filter(r=>{const clave=normalizarClaveCruce(r.datos?.unidad).flex||r.id;if(vistos.has(clave))return false;vistos.add(clave);return true;});registros.sort((a,b)=>String(a.datos?.cortina||"").localeCompare(String(b.datos?.cortina||""),"es",{numeric:true}));el.innerHTML=registros.map(r=>\`<div class="open-row" data-fecha="\${esc(String(r.updated_at||"").slice(0,10))}"><span><b>\${esc(r.datos?.unidad||r.datos?.ue||"UE sin registrar")}</b><small>Cortina: \${esc(r.datos?.cortina||"—")} · Cliente: \${esc(r.datos?.cliente||"—")} · Unidad de envío: \${esc(r.datos?.unidad||"—")} · OMP \${esc(r.datos?.omp||"")} · Último usuario: \${esc(r.auditor||"")} · \${new Date(r.updated_at).toLocaleString()}</small></span><span class="match-pill">\${esc(r.estado)}</span><button class="btn btn-primary btn-small" onclick="abrirAuditoria('\${r.id}')">Abrir / continuar</button>\${isAdmin()?\`<button class="btn btn-secondary btn-small" onclick="eliminarAuditoria('\${r.id}')">Eliminar</button>\`:""}</div>\`).join("")||'<div class="muted">No hay auditorías abiertas.</div>';filtrarAbiertas();}catch(e){el.innerHTML=\`<div class="warning">Sin conexión. Puedes recuperar borradores guardados en este dispositivo desde el botón de abajo.</div>\`;}finally{const locales=await listarBorradoresLocales().catch(()=>[]);if(locales.length)el.insertAdjacentHTML("afterbegin",\`<div class="warning">\${locales.length} borrador(es) en este dispositivo, pendientes de sincronizar. \${locales.map(r=>\`<button class="btn btn-secondary btn-small" onclick="abrirBorradorLocal('\${r.id}')">Continuar \${esc(r.datos?.unidad||r.datos?.ue||"UE sin registrar")}</button>\`).join(" ")}</div>\`);}}
 async function eliminarAuditoria(id){
  if(!PortalAuth.isAdmin()) return;
 
@@ -7937,7 +7961,12 @@ async function finalizarAuditoria(){
   if(guardadoEnCurso)await guardadoEnCurso;
   if(!navigator.onLine){await guardarBorradorLocal(audit);toast("Sin conexión: auditoría guardada en el dispositivo. Finaliza cuando vuelva internet.");return;}
   if(!["GRANEL","PALETIZADO","SLIP SHEET","MIXTO","PALETIZADO CON ADITAMENTO","PALETIZADO CON TARIMA BLANCA"].includes(audit.datos.tipo_fisico)||!["SÍ","NO"].includes(audit.datos.phc_code)||!["SÍ","NO"].includes(audit.datos.data_logger)){toast("Actualiza la lista de prioridades: faltan datos automáticos de embarque.");return;}
-  if(audit.datos.data_logger==="SÍ"&&Object.keys(LOGGER_FOTOS).some(k=>!(audit.fotos[k]||[]).length)){toast("Faltan fotografías obligatorias del Data Logger.");return;}
+  if(audit.datos.data_logger==="SÍ"){
+    const series=[audit.datos.logger_serie_1,audit.datos.logger_serie_2].map(v=>String(v||"").trim());
+    if(series.some(v=>!v)){toast("Captura los dos números de serie del Data Logger.");return;}
+    if(series[0].toUpperCase()===series[1].toUpperCase()){toast("Los números de serie deben ser diferentes.");return;}
+    if(["logger_inicio","logger_final"].some(k=>!(audit.fotos[k]||[]).length)){toast("Faltan fotografías de inicio y final del Data Logger.");return;}
+  }
   const incomplete=[...CHECK_UNIDAD.map(x=>audit.unidad[x]),...preguntasAplicables(CHECK_EMBARQUE,"embarque",audit.datos).map(x=>audit.embarque[x])].filter(x=>!x?.respuesta);
   if(incomplete.length){toast(\`Faltan \${incomplete.length} puntos del checklist. Guarda el avance y continúa después.\`);return;}
   if(!(audit.fotos?.embarque||[]).length){toast("Registra evidencia fotográfica de embarque antes de finalizar.");return;}
@@ -8020,7 +8049,7 @@ async function generarPDF(reg=audit){
       if(!items.length)parrafo("Checklist","Sin respuestas registradas");
       for(const [nombre,detalle] of items){
         const d=detalle&&typeof detalle==="object"?detalle:{respuesta:detalle};
-        espacio(15);fila([[nombre,d.respuesta||"PENDIENTE"]]);
+        espacio(15);fila([[CHECK_PREGUNTAS[titulo==="AUDITORÍA DE UNIDAD"?"unidad":"embarque"]?.[nombre]||nombre,d.respuesta||"PENDIENTE"]]);
         if(d.observaciones)parrafo("Observaciones",d.observaciones);
       }
     }
@@ -8032,6 +8061,7 @@ async function generarPDF(reg=audit){
     bloque("OBSERVACIONES FINALES");parrafo("Observaciones",reg.observaciones||"Sin observaciones");
     bloque("DICTAMEN FINAL");fila([["Resultado de auditoría",reg.resultado||$("resultadoEstimado")?.textContent||"PENDIENTE"]]);
     for(const tipo of ["unidad","embarque"]){const fotos=reg.fotos?.[tipo]||[];if(fotos.length){bloque(\`EVIDENCIA FOTOGRÁFICA · \${tipo}\`);for(const f of fotos)await foto(f.data||f.url||f);}}
+    if(datos.data_logger==="SÍ"||datos.logger_serie_1||datos.logger_serie_2){bloque("DATA LOGGER · NÚMEROS DE SERIE");parrafo("Data Logger 1",datos.logger_serie_1||"Sin registro");parrafo("Data Logger 2",datos.logger_serie_2||"Sin registro");}
     for(const [k,l] of Object.entries(LOGGER_FOTOS)){const fotos=reg.fotos?.[k]||[];if(fotos.length){bloque(l);for(const f of fotos)await foto(f.data||f.url||f);}}
     const total=doc.getNumberOfPages();for(let n=1;n<=total;n++){
       doc.setPage(n);doc.setDrawColor(220);doc.line(10,280,200,280);doc.setFont("helvetica","bold");doc.setFontSize(8);doc.setTextColor(80);doc.text("AUDITOR: "+valor(auditor),105,285,{align:"center"});
@@ -9324,7 +9354,30 @@ function qaDialog({
     content:"Cliente: ";
     font-weight:700
   }
-}</style>
+} .qa-photo-status{position:absolute;bottom:0;left:0;right:0;background:rgba(0,0,0,.75);color:white;font-size:9px;padding:3px;text-align:center;pointer-events:none;}
+</style>
+<style id="smo-audit-density-v3">
+#vistaAuditoria .card{margin-bottom:10px!important}
+#vistaAuditoria .card-head{padding:8px 12px!important;min-height:42px!important}
+#vistaAuditoria .card-body{padding:10px 12px!important}
+#vistaAuditoria .data-grid{padding:8px!important;gap:7px!important}
+#vistaAuditoria .data-tile{padding:7px 9px!important;min-height:0!important}
+#vistaAuditoria .check-grid{gap:7px!important}
+#vistaAuditoria .check-item{padding:9px 10px!important;gap:6px!important;align-content:start;min-width:0}
+#vistaAuditoria .photo-section{padding:9px 12px!important;margin-top:10px!important}
+#vistaAuditoria .photo-head{margin-bottom:5px!important;gap:8px}
+#vistaAuditoria .photo-grid:empty{display:none}
+#vistaAuditoria #loggerEvidencias{margin-top:0!important;padding:10px 12px!important}
+#loggerEvidencias .logger-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;color:#103b69}
+#loggerEvidencias .logger-heading small{font-size:11px;color:#53677e}
+#loggerEvidencias .logger-series,#loggerEvidencias .logger-photos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#loggerEvidencias .logger-series input{min-height:38px;width:100%}
+#loggerEvidencias .logger-photo{padding:8px;border:1px solid #dce7f2;border-radius:8px;background:white;min-width:0}
+#loggerEvidencias .logger-photo .photo-grid{margin-top:4px!important;min-height:0!important}
+#loggerEvidencias .logger-photo .muted{font-size:10px}
+@media(min-width:900px){#vistaAuditoria #checkUnidad,#vistaAuditoria #checkEmbarque{grid-template-columns:repeat(2,minmax(0,1fr))!important;align-items:start}}
+@media(max-width:520px){#loggerEvidencias .logger-series,#loggerEvidencias .logger-photos{grid-template-columns:1fr}#vistaAuditoria .choice{min-height:40px!important}#vistaAuditoria .card-body{padding:8px!important}}
+</style>
 `);
 </script>
 </body>

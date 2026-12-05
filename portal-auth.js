@@ -174,15 +174,24 @@ window.PortalAuth=Object.freeze({
     }}
   );
 window.PortalAuthRender=async html=>{
-    await check();
-    if(!canAccess(location.pathname.split("/").pop()||"index.html")){
-      location.replace("index.html");
-      return;
+    let timer;
+    try {
+      await Promise.race([
+        check(),
+        new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Tiempo de espera de sesión')),15000);})
+      ]);
+      if(!canAccess(location.pathname.split('/').pop()||'index.html')){
+        location.replace('index.html');
+        return;
       }
-    document.open();
-    document.write(html);
-    document.close();
+      document.querySelector('.portal-loading')?.remove();
+      document.open();
+      document.write(html);
+      document.close();
+    } catch(e) {
+      window.dispatchEvent(new Event('portal-auth-load-error'));
+    } finally {
+      clearTimeout(timer);
     }
-  ;
-}
-)();
+  };
+})();

@@ -6,18 +6,28 @@
 <title>PortalSMO</title>
 <link rel="preconnect" href="https://mefshrfkdtmvfrcpzumi.supabase.co">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<script src="portal-auth.js"></script>
+<script src="portal-auth.js?v=20261205-loading2"></script>
 </head>
 <body>
 <style>
-.portal-loading{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;opacity:0;animation:portal-show 0s 700ms forwards}
-.portal-loading span{width:24px;height:24px;border:3px solid #e5e7eb;border-top-color:#64748b;border-radius:50%;animation:portal-spin .8s linear infinite}
-@keyframes portal-show{to{opacity:1}}
-@keyframes portal-spin{to{transform:rotate(360deg)}}
-@media(prefers-reduced-motion:reduce){.portal-loading span{animation:none}}
+.portal-loading{position:fixed;inset:0;display:grid;place-content:center;text-align:center;gap:12px;font:14px Arial;color:#334155;background:#fff}
+.portal-loading button{padding:9px 16px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#08264f;cursor:pointer}
 </style>
-<div class="portal-loading" role="status" aria-label="Cargando"><span aria-hidden="true"></span></div>
+<div class="portal-loading" role="status" aria-live="polite"><span>Validando acceso…</span><button type="button" hidden onclick="location.reload()">Reintentar</button></div>
 <script>
+(function(){
+  function aviso(){
+    const el=document.querySelector('.portal-loading');
+    if(!el)return;
+    el.querySelector('span').textContent='No se ha podido completar la carga. Comprueba tu conexión y reintenta.';
+    el.querySelector('button').hidden=false;
+  }
+  setTimeout(aviso,15000);
+  window.addEventListener('portal-auth-load-error',aviso);
+  if(typeof window.PortalAuthRender!=='function'){
+    window.PortalAuthRender=function(){aviso();};
+  }
+})();
 PortalAuthRender(`<!DOCTYPE html>
 <html lang="es">
 <head>\x3cscript>PortalAuth.watch();<\/script>
