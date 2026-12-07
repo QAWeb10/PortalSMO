@@ -3313,6 +3313,22 @@ body:has(.qa-creditos-unificados) > footer:not(.qa-creditos-unificados),body:has
   }
 }
 </style>
+
+<style>
+#adminBox .reportes-filtros{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start!important;gap:12px!important}
+#adminBox .reportes-filtros .field{min-width:0!important;margin:0!important;gap:5px!important}
+#adminBox .reportes-filtros .field label{margin:0!important;line-height:16px;min-height:16px}
+#adminBox .reportes-filtros input,#adminBox .reportes-filtros select{height:42px!important;min-height:42px!important}
+#adminBox #hallazgosSeleccionadosAdmin:empty{display:none!important}
+#adminBox .reportes-filter-actions{grid-column:1/-1;display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+#adminBox .reportes-filter-actions .btn{width:auto;min-height:38px;padding:8px 16px}
+#adminBox .reportes-actions{display:flex;align-items:center;gap:6px;flex-wrap:nowrap}
+#adminBox .reportes-actions .btn-mini{white-space:nowrap;margin:0!important}
+#adminBox .reportes-actions .correo-transporte{background:#08264f!important;color:white!important}
+#adminBox .reportes-table th:last-child{min-width:150px}
+@media(max-width:760px){#adminBox .reportes-filtros{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:420px){#adminBox .reportes-filtros{grid-template-columns:1fr}}
+</style>
 </head>
 <body>
 
@@ -3625,7 +3641,7 @@ TRANSPORTE
         <div class="field"><label for="fechaFin">Fecha fin</label><input type="date" id="fechaFin" onchange="paginaActual=1; cargarAdmin()"></div>
         <div class="field combo">
           <label for="adminHallazgo">Hallazgo</label>
-          <input id="adminHallazgo" placeholder="Selecciona o escribe hallazgo" autocomplete="off" oninput="filtrarHallazgosAdmin()" onfocus="filtrarHallazgosAdmin()">
+          <input id="adminHallazgo" placeholder="Buscar hallazgo" autocomplete="off" oninput="filtrarHallazgosAdmin()" onfocus="filtrarHallazgosAdmin()">
           <div id="listaHallazgosAdmin" class="dropdown" style="display:none;"></div>
           <div id="hallazgosSeleccionadosAdmin" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;"></div>
         </div>
@@ -3635,12 +3651,16 @@ TRANSPORTE
             <option value="">Todas las áreas</option><option>EMBARQUE</option><option>RECIBO</option><option>IMPORTADOS</option><option>PFCT</option><option>CRYD</option><option>CUSTOMIZADO</option><option>MASTER DATA</option><option>OPERACIONES</option><option>SUPERVISOR</option><option>QA</option>
           </select>
         </div>
+        <div class="field"><label for="adminClasificacion">Clasificación</label><select id="adminClasificacion" onchange="paginaActual=1; cargarAdmin()"><option value="">Todas las clasificaciones</option><option value="TRANSPORTE">TRANSPORTE</option></select></div>
+        <div class="reportes-filter-actions">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('adminClasificacion').value='TRANSPORTE'; paginaActual=1; cargarAdmin()">Ver transporte</button>
         <button type="button" class="btn btn-primary" onclick="paginaActual=1; cargarAdmin()">Buscar</button>
         <button type="button" id="btnExcelAdmin" class="btn btn-accent" onclick="exportarExcel()">Excel</button>
+        </div>
       </div>
       <div class="reportes-list">
         <table class="reportes-table">
-          <thead><tr><th>Folio</th><th>Fecha</th><th>Nombre</th><th>Turno</th><th>Clasificación</th><th>Hallazgo</th><th>PDF</th></tr></thead>
+          <thead><tr><th>Folio</th><th>Fecha</th><th>Nombre</th><th>Turno</th><th>Clasificación</th><th>Hallazgo</th><th>Acciones</th></tr></thead>
           <tbody id="adminTabla"><tr><td colspan="7" class="empty">Sin resultados</td></tr></tbody>
         </table>
       </div>
@@ -5235,7 +5255,7 @@ async function comprimirImagen(file){
       const canvas = document.createElement("canvas");
       const ctx = canvas.getContext("2d");
 
-      const MAX_SIZE = 700;
+      const MAX_SIZE = 2400;
 
       let width  = img.width;
       let height = img.height;
@@ -5261,7 +5281,7 @@ async function comprimirImagen(file){
       canvas.toBlob(
         blob => resolve(blob),
         "image/jpeg",
-        0.45
+        0.90
       );
     }
     ;
@@ -6021,6 +6041,7 @@ function anterior(){
 async function cargarAdmin(){
  if(!PortalAuth.canViewReports()) return;
 
+ const clasificacionFiltro = document.getElementById("adminClasificacion")?.value || "";
  const nombreFiltro = (document.getElementById("adminNombre")?.value || "").toLowerCase().trim();
  const areaFiltro = document.getElementById("adminArea")?.value || "";
  const hallazgoFiltro = (document.getElementById("adminHallazgo")?.value || "").trim().toUpperCase();
@@ -6029,14 +6050,9 @@ async function cargarAdmin(){
  const tabla = document.getElementById("adminTabla");
  if(!tabla) return;
 
- const {
-    data, error }
-  = await supabaseClient
-   .from("Reportes")
-   .select("*")
-   .order("id", {
-    ascending:false }
-  );
+ let consulta = supabaseClient.from("Reportes").select("*");
+ if(clasificacionFiltro) consulta=consulta.ilike("clasificacion",clasificacionFiltro);
+ const {data,error}=await consulta.order("id",{ascending:false});
 
  if(error){
    console.error("Error al cargar reportes:", error);
@@ -6086,9 +6102,12 @@ async function cargarAdmin(){
      <td>\${celda(r.turno)}</td>
      <td>\${celda(r.clasificacion)}</td>
      <td>\${celda(r.hallazgo)}</td>
-     <td><button class="btn-mini" type="button">PDF</button></td>
+     <td><div class="reportes-actions"><button class="btn-mini" type="button">PDF</button></div></td>
    \`;
    fila.querySelector("button").addEventListener("click", () => generarPDFdesdeAdmin(r));
+   if(esAlertaTransporte(r)){
+     const correo=document.createElement("button");correo.type="button";correo.className="btn-mini correo-transporte";correo.textContent="Correo";correo.title="Generar correo electrónico";correo.addEventListener("click",()=>generarCorreoTransporte(r));fila.querySelector(".reportes-actions").appendChild(correo);
+   }
    tabla.appendChild(fila);
  }
   );
@@ -6194,6 +6213,63 @@ function pintarHallazgosSeleccionados(){
    contenedor.appendChild(chip);
  }
   );
+}
+
+function esAlertaTransporte(r){return String(r?.clasificacion||"").trim().toUpperCase()==="TRANSPORTE";}
+
+function solicitarDestinoCorreo(ue){
+ const existente=document.getElementById("qaDestinoCorreo");
+ if(existente)return Promise.resolve(null);
+ return new Promise(resolve=>{
+  const dialog=document.createElement("dialog");
+  dialog.id="qaDestinoCorreo";
+  dialog.setAttribute("aria-labelledby","qaDestinoTitulo");
+  dialog.innerHTML='<form class="qa-destino-form"><header><h2 id="qaDestinoTitulo">Generar correo de transporte</h2><button type="button" class="qa-destino-cerrar" aria-label="Cerrar">×</button></header><section><div class="qa-destino-ue"></div><p>Indica el destino para incluirlo en el asunto y en los datos del correo.</p><label for="qaDestinoInput">Destino de la unidad</label><input id="qaDestinoInput" required maxlength="150" placeholder="Ej. Monterrey, Nuevo León" autocomplete="off"></section><footer><button type="button" class="qa-destino-cancelar">Cancelar</button><button type="submit" class="qa-destino-generar">Generar correo y PDF</button></footer></form>';
+  document.body.appendChild(dialog);
+  dialog.querySelector(".qa-destino-ue").textContent="UE: "+ue;
+  const input=dialog.querySelector("input");
+  let resultado=null;
+  dialog.addEventListener("close",()=>{dialog.remove();resolve(resultado);},{once:true});
+  dialog.querySelector(".qa-destino-cerrar").onclick=()=>dialog.close();
+  dialog.querySelector(".qa-destino-cancelar").onclick=()=>dialog.close();
+  input.addEventListener("input",()=>input.setCustomValidity(""));
+  dialog.querySelector("form").addEventListener("submit",e=>{
+   e.preventDefault();
+   const valor=input.value.trim();
+   if(!valor){input.setCustomValidity("Escribe el destino de la unidad.");input.reportValidity();return;}
+   resultado=valor;dialog.close();
+  });
+  dialog.showModal();input.focus();
+ });
+}
+
+async function generarCorreoTransporte(r){
+ if(!PortalAuth.canViewReports() || !esAlertaTransporte(r))return;
+ const para=["garciacruz.m@pg.com", "molina.g@pg.com", "valenciano.y@pg.com", "trujillo.d@pg.com", "araiza.j.1@pg.com", "anzorena.s@pg.com", "roque.jm@pg.com", "bonilla.d.1@pg.com", "silvaramirez.ma@pg.com", "jazmin.contrerasgomez@dhl.com", "alarcon.nopalo@dhl.com", "alonso.ramirezc@dhl.com", "suri_viridiana.flores_perez@dhl.com", "diego.zamoralopez@dhl.com", "luis.garciatorres@dhl.com", "obispocastro.lr@pg.com", "linareslopez.cs@pg.com", "lopez.jm.18@pg.com", "ramirezp.no@pg.com", "gonzale.a.24@pg.com", "martinezcervantes.da@pg.com", "vazquez.ri@pg.com", "falcontinajero.pd@pg.com", "saavedravela.la@pg.com", "matahernandez.am@pg.com", "filoflores.sa@pg.com", "beltrancortez.eu@pg.com", "hernandezmaldonad.ne@pg.com", "velazqueztinoco.je@pg.com", "bautistaramirez.da@pg.com", "poncetorres.jo@pg.com", "callejafrias.la@pg.com", "cocco.a@pg.com", "garciamarin.oa@pg.com", "lopez.va@pg.com", "canutocastillo.al@pg.com", "chavezbarrera.hi.1@pg.com", "hernandezmelendez.mi@pg.com", "figueroaperez.fa.1@pg.com", "sotosanchez.vs@pg.com", "carlos.hernandezg@dhl.com", "hernandezg.ca@pg.com", "ricardo.a.ordonez@dhl.com", "cortezacuna.i@pg.com", "brioso.jg@pg.com", "martinezhernandez.ma@pg.com", "rodriguez.jf.3@pg.com", "villagomezramirez.ma@pg.com", "perez.m.12@pg.com", "hernandezsalazar.lh@pg.com", "martinezhernandez.ge@pg.com", "ramosroldan.f@pg.com", "zunigaorozco.jz@pg.com", "ortizlopez.oo@pg.com", "viverosrodriguez.av@pg.com", "marmolejorea.am@pg.com"], copia=["montoyavallarta.fe@pg.com", "carlos.cc@pg.com", "gonzalezavila.je@pg.com", "badillaaguilar.aj@pg.com", "coxantejecolorado.ic@pg.com", "alvaradolopez.ag@pg.com", "perezperez.jg@pg.com", "garciagarcia.vj@pg.com", "garcia.ro.4@pg.com", "omar.mendozai@dhl.com", "mendozaibarra.of@pg.com", "adrian.choab@dhl.com"];
+ const esc=v=>String(v??"Sin registro").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ const limpio=v=>String(v||"Sin registro").replace(/https?:\\/\\/[^\\s<>]+/gi,"[enlace omitido]");
+ const h=limpio(r.hallazgo);
+ const ue=limpio(r.unidad_envio);
+ let destino=String(r.destino||r.destino_final||"").trim();
+ if(!destino){const entrada=await solicitarDestinoCorreo(ue);if(entrada===null)return;destino=entrada;}
+ destino=limpio(destino);
+ const asunto="NOTIFICACIÓN DE UNIDAD DE CARGA | UE "+ue+" | DESTINO: "+destino+" | "+h;
+ const textos={"CERTIFICADO CON INCONSISTENCIAS": ["El certificado presentado contiene inconsistencias que impiden validar su correspondencia con la unidad o el tratamiento declarado.", "La falta de trazabilidad documental impide acreditar el control de plagas y puede ocasionar rechazo en destino.", "Validar los datos con el emisor y presentar documentación corregida."], "CERTIFICADO VENCIDO": ["El certificado de fumigación presentado se encuentra fuera de vigencia.", "No se acredita un tratamiento vigente; existe riesgo de exposición a plagas y rechazo por incumplimiento documental.", "Gestionar un certificado vigente antes de liberar la unidad."], "CLAROS DE LUZ": ["Se identificaron aberturas que permiten el paso de luz hacia el interior de la unidad.", "Estas aberturas pueden permitir el ingreso de agua, polvo o insectos y afectar los embalajes.", "Revisar y sellar las aberturas y verificar la hermeticidad."], "DIMENSIÓN INADECUADA": ["Las dimensiones de la unidad no corresponden a las requeridas para la carga.", "El espacio incompatible puede impedir una estiba segura, generar compresión o movimientos de la mercancía y retrasar el despacho.", "Confirmar las dimensiones requeridas y asignar una unidad compatible."], "GOTERA": ["Se detectó una condición de filtración de agua en la unidad.", "El ingreso de agua puede humedecer los embalajes, reducir su resistencia y ocasionar daños o rechazo del producto.", "Corregir la filtración y verificar que el interior esté seco."], "MENOR DIMENSIÓN": ["La unidad presenta dimensiones inferiores a las requeridas para el embarque.", "La capacidad insuficiente puede obligar a modificar la estiba, generar presión sobre los embalajes o dejar mercancía sin embarcar.", "Asignar una unidad con capacidad y dimensiones suficientes."], "OLOR FÉTIDO": ["Se detectó un olor fétido en el interior de la unidad.", "El olor puede transferirse al embalaje o producto y señalar residuos o fuentes de contaminación que requieren investigación.", "Identificar y eliminar la fuente del olor y verificar la condición interior."], "PARED DAÑADA": ["Se identificaron daños en las paredes de la unidad.", "Las superficies deterioradas pueden dañar embalajes por contacto o permitir el ingreso de agentes externos si existen perforaciones.", "Reparar las paredes y verificar su integridad."], "PINTURA FRESCA": ["Se identificó pintura fresca en el interior de la unidad.", "La pintura sin curar puede transferirse a los embalajes o liberar olores y vapores que afecten la mercancía.", "Verificar el curado, ventilación y ausencia de transferencia antes de utilizar la unidad."], "PISO DAÑADO": ["Se identificó deterioro en el piso de la unidad.", "Las irregularidades pueden comprometer la estabilidad de tarimas, dañar embalajes y dificultar las maniobras de carga.", "Reparar el piso y verificar su condición para soportar la carga."], "PISO EN FORMA DE T": ["Se reportó una desviación relacionada con el piso tipo T de la unidad.", "Si sus canales están dañados u obstruidos, puede afectarse la circulación de aire y la estabilidad de la carga.", "Verificar la condición y compatibilidad del piso con los requisitos del embarque."], "PLAGA": ["Se reportó presencia o indicios de plaga en la unidad.", "Existe riesgo de contaminación de mercancía y embalajes, propagación de plagas y rechazo sanitario.", "Aislar la unidad, evaluar la exposición y gestionar el tratamiento correspondiente."], "PUERTA CORREDIZA": ["Se reportó una desviación relacionada con la puerta corrediza de la unidad.", "Una puerta incompatible o con cierre deficiente puede afectar la protección y seguridad de la carga durante el traslado.", "Verificar el tipo de puerta, su cierre y su conformidad con los requisitos."], "REMOLQUE SUCIO": ["Se identificó suciedad en el interior del remolque.", "Los residuos pueden transferirse a los embalajes, favorecer contaminación y generar rechazo de la mercancía.", "Limpiar el remolque y verificar la ausencia de residuos antes de cargar."], "RIEL LOGÍSTICO INCORRECTO": ["Los rieles logísticos no corresponden a los requeridos para la sujeción de la carga.", "La incompatibilidad puede impedir el anclaje adecuado y permitir desplazamientos, golpes o colapso de la estiba durante el traslado.", "Verificar la compatibilidad de los rieles y corregir el sistema de sujeción."], "SIN ADITAMENTOS DE SUJECIÓN": ["La unidad carece de los aditamentos requeridos para asegurar la mercancía.", "Sin una sujeción adecuada, las maniobras y frenadas pueden provocar desplazamiento de carga, aplastamiento de cajas y daños al producto.", "Proporcionar los aditamentos requeridos y verificar la estabilidad de la carga."], "SIN CERTIFICADO DE FUMIGACIÓN": ["Durante la inspección se identificó que la unidad no cuenta con el certificado de fumigación requerido, por lo que no es posible acreditar documentalmente el tratamiento para el control de plagas.", "La ausencia de documentación impide verificar el cumplimiento sanitario y puede derivar en exposición a plagas, rechazo en destino y afectaciones a la continuidad del suministro.", "Gestionar la documentación correspondiente con la línea transportista y verificar su validez."], "TECHO DAÑADO": ["Se identificaron daños en el techo de la unidad.", "El deterioro puede permitir filtraciones o desprendimientos sobre la mercancía, con riesgo de humedad y daños a los embalajes.", "Reparar el techo y verificar su integridad y hermeticidad."], "OBJETOS AJENOS": ["Se reportaron objetos ajenos en la unidad.", "Pueden contaminar o dañar los embalajes y obstaculizar la carga.", "Retirar los objetos y verificar el interior."], "ELEMENTOS PUNZOCORTANTES": ["Se reportaron elementos punzocortantes expuestos.", "Pueden perforar embalajes y lesionar al personal durante las maniobras.", "Eliminar o proteger los elementos y verificar las superficies."], "REPARACIONES Y PARCHES": ["Se reportó una desviación en reparaciones o parches interiores.", "Los materiales sueltos pueden desprenderse o dañar los embalajes.", "Verificar y corregir las reparaciones."], "DISPOSITIVOS DE SUJECIÓN": ["Se reportó una desviación en los dispositivos de sujeción.", "La sujeción deficiente puede permitir desplazamientos y daños a la carga.", "Verificar y corregir los dispositivos requeridos."]};
+ const alias={"LIMPIEZA DEL PISO": "REMOLQUE SUCIO", "LIMPIEZA DE PAREDES Y TECHO": "REMOLQUE SUCIO", "CONDICIONES DEL PISO": "PISO DAÑADO", "PARED LATERAL IZQUIERDA": "PARED DAÑADA", "PARED LATERAL DERECHA": "PARED DAÑADA", "PARED FRONTAL": "PARED DAÑADA", "CONDICIONES DEL TECHO": "TECHO DAÑADO", "HUMEDAD Y FILTRACIONES": "GOTERA", "OLORES EXTRAÑOS": "OLOR FÉTIDO", "PRESENCIA DE PLAGAS": "PLAGA", "PISO TIPO T EN UNIDAD REFRIGERADA": "PISO EN FORMA DE T"};
+ const normal=v=>v.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").trim().toUpperCase();
+ const claves=Object.keys(textos).concat(Object.keys(alias));
+ const partes=h.split(/[,;·|]+/).map(x=>x.trim()).filter(Boolean);
+ const seleccion=partes.map(x=>claves.find(k=>normal(k)===normal(x))).filter(Boolean);
+ const elegidos=[...new Set(seleccion.map(k=>alias[k]||k))];
+ const narrativa=elegidos.length?elegidos.map(k=>"<p>"+esc(textos[k][0])+"</p><p>"+esc(textos[k][1])+"</p><p>Solicitamos su apoyo para: "+esc(textos[k][2])+"</p>").join(""):"<p>Durante la inspección se registró el siguiente hallazgo: "+esc(h)+".</p><p>Solicitamos evaluar su alcance y determinar los riesgos y medidas de contención antes de liberar la unidad.</p>";
+ const datos=[["Folio",r.folio],["Fecha",r.fecha],["Turno",r.turno],["Unidad de envío",ue],["Destino",destino],["Eco",r.id_transporte],["Línea transportista",r.linea_transportista],["Área",r.area],["Ubicación",r.ubicacion],["Hallazgo",r.hallazgo]];
+ const filas=datos.map(([l,v])=>'<tr><td style="background:#edf2f7;font-weight:bold;border:1px solid #cbd5e1;padding:7px;width:35%">'+esc(l)+'</td><td style="border:1px solid #cbd5e1;padding:7px">'+esc(limpio(v))+'</td></tr>').join("");
+ const cuerpo='<html><body style="font-family:Arial,sans-serif;font-size:14px;color:#243447"><p>Buen día, equipo.</p>'+narrativa+'<table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%;max-width:650px"><tr><th colspan="2" style="background:#08264f;color:white;text-align:left;padding:9px">DATOS DE LA ALERTA DE CALIDAD</th></tr>'+filas+'</table><p>Solicitamos su apoyo para evaluar la condición reportada, definir las medidas de contención que correspondan, identificar la causa raíz y establecer acciones correctivas y preventivas para evitar recurrencias. Agradecemos compartir el seguimiento y las acciones determinadas.</p><p><strong>Evidencias:</strong> consultar la alerta de calidad en PDF que se adjuntará al correo.</p><p>Saludos cordiales,<br><strong>'+esc(limpio(r.nombre))+'</strong><br>Equipo QA</p></body></html>';
+ const utf=s=>btoa(Array.from(new TextEncoder().encode(s),x=>String.fromCharCode(x)).join(""));
+ const header=s=>"=?UTF-8?B?"+utf(s)+"?=";
+ const eml=["To: "+para.join(",\\r\\n "),"Cc: "+copia.join(",\\r\\n "),"Subject: "+header(asunto),"X-Unsent: 1","MIME-Version: 1.0","Content-Type: text/html; charset=UTF-8","Content-Transfer-Encoding: base64","",utf(cuerpo).match(/.{1,76}/g).join("\\r\\n")].join("\\r\\n");
+ const url=URL.createObjectURL(new Blob([eml],{type:"message/rfc822"}));const link=document.createElement("a");link.href=url;link.download="Alerta-transporte-"+String(r.unidad_envio||"UE-sin-registro").replace(/[^a-zA-Z0-9-]/g,"")+".eml";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ await generarPDFdesdeAdmin(r);
 }
 
 async function generarPDFdesdeAdmin(r){
@@ -7793,6 +7869,21 @@ body:has(.qa-creditos-unificados) footer:not(.qa-creditos-unificados){
   }
 }
 
+</style>
+<style>
+#qaDestinoCorreo{width:min(460px,calc(100% - 32px));max-width:100%;padding:0;border:1px solid #dce6ef;border-radius:16px;color:#243447;box-shadow:0 20px 70px #08264f55;background:#fff;font-family:inherit}
+#qaDestinoCorreo::backdrop{background:#081a35aa;backdrop-filter:blur(3px)}
+#qaDestinoCorreo header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:17px 20px;background:linear-gradient(110deg,#08264f,#205f99);color:#fff;border-bottom:3px solid #f26306}
+#qaDestinoCorreo h2{font-size:17px;margin:0;color:inherit}
+#qaDestinoCorreo section{padding:20px}
+#qaDestinoCorreo p{font-size:13px;line-height:1.5;margin:10px 0 16px}
+#qaDestinoCorreo label{display:block;font-size:12px;font-weight:700;margin-bottom:7px}
+#qaDestinoCorreo input{width:100%;min-height:44px;border:1px solid #cbd5e1;border-radius:8px;padding:10px;font-size:16px}
+#qaDestinoCorreo .qa-destino-ue{font-size:13px;font-weight:800;color:#08264f}
+#qaDestinoCorreo footer{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;padding:14px 20px;border-top:1px solid #e5eaf0;background:#f8fafc}
+#qaDestinoCorreo button{border:1px solid #d3dce6;border-radius:8px;padding:10px 14px;font-weight:700;font-size:12px;background:#fff;color:#08264f;cursor:pointer}
+#qaDestinoCorreo .qa-destino-generar{background:#e85d04;color:#fff;border-color:#e85d04}
+#qaDestinoCorreo .qa-destino-cerrar{background:transparent;color:white;border-color:#ffffff55;padding:4px 10px;font-size:20px}
 </style>
 </body>
 </html>

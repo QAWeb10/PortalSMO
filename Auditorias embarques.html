@@ -7268,9 +7268,8 @@ function datosPrioridad(p){
   const tipo=normalizarHeader(p["TIPO DE EMBARQUE"]), flag=normalizarHeader(p.GRANEL_FLAG);
   const tiposGP={"P":"PALETIZADO","N":"GRANEL","M":"MIXTO","P/ADITAMENTO":"PALETIZADO CON ADITAMENTO","P/T BLANCA":"PALETIZADO CON TARIMA BLANCA"};
   const fisico=tiposGP[flag]||(/SLIP[ -]?SHEET/.test(tipo)?"SLIP SHEET":/GRANEL/.test(tipo)?"GRANEL":/PALET|PALLET/.test(tipo)?"PALETIZADO":"POR CONFIRMAR");
-  const logger=normalizarHeader(p.LOGGER), texto=normalizarHeader([p["TIPO DE EMBARQUE"],p.CLIENTE,p.COLUMNA_J].join(" "));
-  const requiere=/^(NO|N|0|FALSE|NO APLICA)$/.test(logger)?"NO":logger?"SÍ":/DATA[ -]?LOGGER/.test(texto)&&!/SIN DATA[ -]?LOGGER|NO REQUIERE DATA[ -]?LOGGER/.test(texto)?"SÍ":"NO";
-  return {tipo_fisico:fisico,phc_code:p.PHC==null?"POR CONFIRMAR":String(p.PHC).trim()?"SÍ":"NO",data_logger:p.PHC!=null&&String(p.PHC).trim()?"SÍ":requiere};
+  const phc=p.PHC==null?"POR CONFIRMAR":String(p.PHC).trim()?"SÍ":"NO";
+  return {tipo_fisico:fisico,phc_code:phc,data_logger:phc==="NO"?"NO":"POR CONFIRMAR"};
 }
 function preguntasAplicables(items,section,datos){
   if(section!=="embarque")return items;
@@ -7290,8 +7289,15 @@ function renderLogger(){
   if(active&&el.contains(active)&&active.matches("input[data-logger-serie]"))return;
   el.innerHTML='<div class="logger-heading"><b>Data Logger</b><small>2 series · evidencias de inicio y final</small></div><div class="logger-series">'+[1,2].map(n=>\`<div class="field"><label for="loggerSerie\${n}">Número de serie del Data Logger \${n}</label><input data-logger-serie id="loggerSerie\${n}" type="text" autocomplete="off" maxlength="100" value="\${esc(audit.datos["logger_serie_"+n]||"")}" oninput="guardarSerieLogger('logger_serie_\${n}',this.value)"></div>\`).join("")+'</div><div class="logger-photos">'+Object.entries(LOGGER_FOTOS).filter(([k])=>k!=="logger_serie"||(audit.fotos[k]||[]).length).map(([k,l])=>\`<div class="logger-photo"><div class="photo-head"><b>\${l}</b><button type="button" class="btn btn-secondary btn-small" onclick="abrirCamara('\${k}')">Cámara</button></div><div class="photo-grid">\${(audit.fotos[k]||[]).map((p,i)=>\`<div class="photo-thumb"><img src="\${esc(p.data||p.url||"")}" alt="\${l}"><span class="qa-photo-status">\${p.url?"Subida":"Pendiente de sincronizar"}</span><button type="button" onclick="eliminarFoto('\${k}',\${i})">×</button></div>\`).join("")||'<span class="muted">Pendiente</span>'}</div></div>\`).join("")+'</div>';
 }
+function aplicarOperacion(){
+  const d=audit.datos;
+  d.data_logger=d.phc_code==="NO"?"NO":d.phc_code!=="SÍ"?"POR CONFIRMAR":d.operacion_envio==="EXPORT"?"SÍ":d.operacion_envio==="LOCAL"?"NO":"POR CONFIRMAR";
+}
+function cambiarOperacion(v){if(audit.datos.phc_code!=="SÍ"||audit.estado==="FINALIZADA")return;audit.datos.operacion_envio=v;aplicarOperacion();renderDatosOperativos();renderLogger();scheduleSave();}
 function renderDatosOperativos(){
-  $("datosOperativos").innerHTML=[["TIPO FÍSICO","tipo_fisico"],["PHC CODE","phc_code"],["DATA LOGGER","data_logger"],["PORCENTAJE DE CARGA","porcentaje_carga"]].map(([l,k])=>\`<div class="data-tile"><span>\${l}</span><b>\${esc(audit.datos[k]||"Sin dato")}</b></div>\`).join("");
+  aplicarOperacion();
+  const opciones=(val,values)=>'<option value="">Seleccionar</option>'+values.map(v=>'<option value="'+v+'"'+(val===v?' selected':'')+'>'+v+'</option>').join("");
+  $("datosOperativos").innerHTML=[["TIPO FÍSICO","tipo_fisico"],["PHC CODE","phc_code"],["DATA LOGGER","data_logger"],["PORCENTAJE DE CARGA","porcentaje_carga"]].map(([l,k])=>\`<div class="data-tile"><span>\${l}</span><b>\${esc(audit.datos[k]||"Sin dato")}</b></div>\`).join("")+(audit.datos.phc_code==="SÍ"?'<div class="field"><label for="operacionEnvio">Tipo de operación</label><select id="operacionEnvio" onchange="cambiarOperacion(this.value)">'+opciones(audit.datos.operacion_envio,["LOCAL","EXPORT"])+'</select></div>':"");
 }
 
 async function actualizarEstadosPuertas(){try{const estados=new Map();for(let offset=0;;offset+=1000){const {data,error}=await sb.from(TABLE).select("id,estado,datos").in("estado",["BORRADOR","EN PROCESO","FINALIZADA"]).order("updated_at",{ascending:false}).order("id").range(offset,offset+999);if(error)throw error;for(const row of data||[]){const k=normalizarClaveCruce(row.datos?.unidad).flex;if(k&&!estados.has(k))estados.set(k,row.estado);}if((data||[]).length<1000)break;}for(const x of unidades)x.estadoAudit=estados.get(normalizarClaveCruce(x.patio["CARRIER MOVE ID"]).flex)||"PENDIENTE";unidades=unidades.filter(x=>!x.patio["FUERA DE LISTADO"]||x.estadoAudit!=="FINALIZADA");$("contadorPuertas").textContent=\`Unidades en puertas: \${unidades.length} · Auditorías en proceso: \${unidades.filter(x=>["BORRADOR","EN PROCESO"].includes(x.estadoAudit)).length}\`;filtrarUnidades();}catch(e){$("contadorPuertas").textContent="No se pudo consultar el estado de las auditorías.";}}
@@ -7364,16 +7370,16 @@ function renderChecks(id,items,section){
       <div class="photo-grid">\${(h.fotos||[]).map((ph,j)=>\`<div class="photo-thumb"><img src="\${ph.data||ph.url||""}" alt="Evidencia del hallazgo"><span class="qa-photo-status">\${ph.url?"Subida":"Pendiente de sincronizar"}</span><button type="button" onclick="eliminarFotoHallazgo('\${h.id}',\${j})">×</button></div>\`).join("")}</div>
       <button type="button" class="btn btn-secondary btn-small" onclick="eliminarHallazgo('\${h.id}')">Eliminar este hallazgo</button>
     </div>\`:"";
-    return \`<div class="check-item \${d.respuesta?"check-answered":""} \${d.respuesta==="NO CUMPLE"?"check-failed":""}"><div class="check-title"><span class="check-index">\${index+1}</span>\${esc(CHECK_PREGUNTAS[section]?.[name]||name)}</div><div class="choice-row">\${["CUMPLE","NO CUMPLE","NO APLICA"].map(v=>\`<label class="choice"><input type="radio" name="\${section}_\${esc(name)}" \${d.respuesta===v?"checked":""} onchange="setCheck('\${section}','\${esc(name)}','respuesta','\${v}')"><span>\${v}</span></label>\`).join("")}</div>\${d.respuesta==="NO CUMPLE"?\`<textarea placeholder="Observaciones de esta desviación" oninput="setCheckObservation('\${section}','\${esc(name)}',this.value)">\${esc(d.observaciones||"")}</textarea><button type="button" class="btn btn-secondary btn-small" onclick="hallazgoDesdeCheck('\${section}','\${esc(name)}')">\${h?"✓ Hallazgo vinculado":"＋ Agregar hallazgo aquí"}</button>\${hallazgoInline}\`:""}</div>\`;
+    return \`<div class="check-item \${d.respuesta?"check-answered":""} \${d.respuesta==="NO CUMPLE"?"check-failed":""}"><div class="check-title"><span class="check-index">\${index+1}</span>\${esc(CHECK_PREGUNTAS[section]?.[name]||name)}</div><div class="choice-row">\${["CUMPLE","NO CUMPLE","NO APLICA"].map(v=>\`<label class="choice"><input type="radio" name="\${section}_\${esc(name)}" \${d.respuesta===v?"checked":""} onchange="setCheck('\${section}','\${esc(name)}','respuesta','\${v}')"><span>\${v}</span></label>\`).join("")}</div>\${d.respuesta==="NO CUMPLE"?\`<textarea placeholder="Observaciones de esta desviación" oninput="setCheckObservation('\${section}','\${esc(name)}',this.value)">\${esc(d.observaciones||"")}</textarea><button type="button" class="btn btn-secondary btn-small" onclick="hallazgoDesdeCheck('\${section}','\${esc(name)}')">\${h?"✓ Hallazgo vinculado":"＋ Agregar hallazgo aquí"}</button>\${section==="unidad"?'<small style="display:block;color:#925500;margin-top:5px">Alerta de transporte pendiente de revisión al finalizar</small>':""}\${hallazgoInline}\`:""}</div>\`;
   }).join("");
 }
 function setCheckObservation(section,name,value){audit[section][name]=audit[section][name]||{};audit[section][name].observaciones=value;scheduleSave();}
 function setCheck(section,name,key,value){audit[section][name]=audit[section][name]||{};audit[section][name][key]=value;renderChecks(section==="unidad"?"checkUnidad":"checkEmbarque",section==="unidad"?CHECK_UNIDAD:CHECK_EMBARQUE,section);updateResult();scheduleSave();}
 function renderPhotos(){renderLogger();["unidad","embarque"].forEach(k=>{$("fotos"+(k==="unidad"?"Unidad":"Embarque")).innerHTML=(audit.fotos[k]||[]).map((p,i)=>\`<div class="photo-thumb"><img src="\${p.data||p.url||""}" alt="Evidencia"><span class="qa-photo-status">\${p.url?"Subida":"Pendiente de sincronizar"}</span><button onclick="eliminarFoto('\${k}',\${i})">×</button></div>\`).join("")||'<span class="muted">Sin fotografías (opcional).</span>';});}
 function abrirCamara(target){cameraTarget=target;facing="environment";iniciarStream();}
-async function iniciarStream(){try{stream?.getTracks().forEach(t=>t.stop());stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facing},width:{ideal:1600}},audio:false});$("cameraVideo").srcObject=stream;$("cameraOverlay").classList.add("show");$("cameraError").textContent="";}catch(e){$("cameraError").textContent="No fue posible abrir la cámara. Verifica permisos y usa HTTPS.";}}
+async function iniciarStream(){try{stream?.getTracks().forEach(t=>t.stop());stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facing},width:{ideal:2560},height:{ideal:1440}},audio:false});$("cameraVideo").srcObject=stream;$("cameraOverlay").classList.add("show");$("cameraError").textContent="";}catch(e){$("cameraError").textContent="No fue posible abrir la cámara. Verifica permisos y usa HTTPS.";}}
 async function cambiarCamara(){facing=facing==="environment"?"user":"environment";await iniciarStream();}
-function capturarFoto(){if(LOGGER_FOTOS[cameraTarget]&&(audit.fotos[cameraTarget]||[]).length){toast("Elimina la fotografía anterior para sustituirla.");return;}if(cameraTarget.startsWith("hallazgo:")){const h=audit?.hallazgos?.find(x=>x.id===cameraTarget.split(":")[1]);if((h?.fotos||[]).length>=4){toast("Máximo 4 fotografías por hallazgo.");return;}}const v=$("cameraVideo");if(!v.videoWidth)return;const c=document.createElement("canvas");const scale=Math.min(1,960/v.videoWidth);c.width=Math.round(v.videoWidth*scale);c.height=Math.round(v.videoHeight*scale);c.getContext("2d").drawImage(v,0,0,c.width,c.height);const data=c.toDataURL("image/jpeg",.68);if(cameraTarget.startsWith("hallazgo:")){const id=cameraTarget.split(":")[1];const h=audit.hallazgos.find(x=>x.id===id);if(h){h.fotos=h.fotos||[];h.fotos.push({data,nombre:\`hallazgo_\${Date.now()}.jpg\`});renderHallazgos();renderChecks("checkUnidad",CHECK_UNIDAD,"unidad");renderChecks("checkEmbarque",CHECK_EMBARQUE,"embarque");}}else{(audit.fotos[cameraTarget]||=[]).push({data,nombre:\`\${cameraTarget}_\${Date.now()}.jpg\`});renderPhotos();}cerrarCamara();toast("Foto capturada · pendiente de sincronizar");scheduleSave();}
+function capturarFoto(){if(LOGGER_FOTOS[cameraTarget]&&(audit.fotos[cameraTarget]||[]).length){toast("Elimina la fotografía anterior para sustituirla.");return;}if(cameraTarget.startsWith("hallazgo:")){const h=audit?.hallazgos?.find(x=>x.id===cameraTarget.split(":")[1]);if((h?.fotos||[]).length>=4){toast("Máximo 4 fotografías por hallazgo.");return;}}const v=$("cameraVideo");if(!v.videoWidth)return;const c=document.createElement("canvas");const scale=Math.min(1,2400/Math.max(v.videoWidth,v.videoHeight));c.width=Math.round(v.videoWidth*scale);c.height=Math.round(v.videoHeight*scale);c.getContext("2d").drawImage(v,0,0,c.width,c.height);const data=c.toDataURL("image/jpeg",.90);if(cameraTarget.startsWith("hallazgo:")){const id=cameraTarget.split(":")[1];const h=audit.hallazgos.find(x=>x.id===id);if(h){h.fotos=h.fotos||[];h.fotos.push({data,nombre:\`hallazgo_\${Date.now()}.jpg\`});renderHallazgos();renderChecks("checkUnidad",CHECK_UNIDAD,"unidad");renderChecks("checkEmbarque",CHECK_EMBARQUE,"embarque");}}else{(audit.fotos[cameraTarget]||=[]).push({data,nombre:\`\${cameraTarget}_\${Date.now()}.jpg\`});renderPhotos();}cerrarCamara();toast("Foto capturada · pendiente de sincronizar");scheduleSave();}
 function cerrarCamara(){$("cameraOverlay").classList.remove("show");stream?.getTracks().forEach(t=>t.stop());stream=null;}
 function eliminarFoto(k,i){audit.fotos[k].splice(i,1);renderPhotos();scheduleSave();}
 function separarAlturaTarima(valor){
@@ -7955,11 +7961,72 @@ async function eliminarAuditoria(id){
 }
 async function abrirAuditoria(id){try{const {data,error}=await sb.from(TABLE).select("*").eq("id",id).single();if(error)throw error;const p=data.payload||{};audit={id:data.id,estado:data.estado,auditor:data.auditor,datos:data.datos||{},unidad:p.unidad||{},embarque:p.embarque||{},reqMaestro:p.reqMaestro||null,aditamentos:p.aditamentos||{},hallazgos:p.hallazgos||[],fotos:p.fotos||{unidad:[],embarque:[]},observaciones:p.observaciones||""};for(const k of ["unidad","embarque"])for(const f of audit.fotos[k]||[])if(f.url&&!f.data)f.data=f.url;for(const h of audit.hallazgos)for(const f of h.fotos||[])if(f.url&&!f.data)f.data=f.url;if(!prioridadRows.length)await cargarProgramacionCompartida();sincronizarDatosAuditoriaConExcel();renderAudit();irVista("auditoria");consultarRequisitos();}
 catch(e){toast("No se pudo abrir: "+e.message);}}
+function ventanaAlertas(titulo,contenido,botones){
+  return new Promise(resolve=>{
+    const modal=document.createElement("dialog");
+    modal.style.cssText="border:0;border-radius:14px;padding:0;width:min(560px,94vw);max-height:85vh;box-shadow:0 16px 60px #0005;color:#202124";
+    modal.innerHTML='<div style="background:#08264f;color:white;padding:16px;border-bottom:3px solid #F26306;font-weight:bold">'+esc(titulo)+'</div><div style="padding:16px;overflow:auto">'+contenido+'<div class="acciones" style="margin-top:16px">'+botones+'</div></div>';
+    document.body.appendChild(modal);
+    const cerrar=v=>{modal.close();modal.remove();resolve(v);};
+    modal.addEventListener("cancel",e=>{e.preventDefault();cerrar(null);});
+    modal.querySelectorAll("[data-cancel]").forEach(b=>b.onclick=()=>cerrar(null));
+    modal.querySelector("[data-ok]").onclick=()=>{
+      const filas=[...modal.querySelectorAll("[data-alerta]")];
+      const decisiones=filas.map(f=>({nombre:f.dataset.alerta,generar:f.querySelector("input").checked,motivo:f.querySelector("textarea").value.trim()}));
+      const falta=decisiones.find(x=>!x.generar&&!x.motivo);
+      if(falta){modal.querySelector("[data-error]").textContent="Escribe la justificación de cada alerta omitida.";return;}
+      cerrar(decisiones);
+    };
+    modal.querySelectorAll("[data-alerta]").forEach(f=>{const c=f.querySelector("input");c.onchange=()=>{f.querySelector("textarea").hidden=c.checked;};});
+    modal.showModal();
+  });
+}
+async function revisarAlertasUnidad(){
+  const nombres=CHECK_UNIDAD.filter(n=>audit.unidad[n]?.respuesta==="NO CUMPLE");
+  if(!nombres.length)return [];
+  const filas=nombres.map(n=>'<div data-alerta="'+esc(n)+'" style="border-bottom:1px solid #ddd;padding:10px 0"><label><input type="checkbox" checked> '+esc(n)+'</label><textarea hidden placeholder="Justificación obligatoria si no se genera" style="width:100%;margin-top:6px"></textarea></div>').join("");
+  return ventanaAlertas("Alertas de calidad · Transporte","<p>UE: "+esc(audit.datos.ue||audit.datos.unidad||"—")+" · "+nombres.length+" desviaciones. Selecciona las alertas a generar.</p>"+filas+'<p data-error style="color:#A10A04"></p>','<button class="btn btn-secondary" data-cancel>Volver a auditoría</button><button class="btn btn-primary" data-ok>Finalizar y generar alertas</button>');
+}
+async function resumenAlertasUnidad(titulo,estados){
+  const filas=estados.map(x=>'<div style="padding:9px 0;border-bottom:1px solid #ddd"><b>'+esc(x.nombre)+'</b><div>'+esc(x.folio?"Registrada · "+x.folio:x.estado+(x.motivo?" · "+x.motivo:""))+'</div></div>').join("");
+  await ventanaAlertas(titulo,filas,'<button class="btn btn-secondary" data-ok>Cerrar</button><a class="btn btn-primary" href="Alertas%20de%20calidad.html" target="_blank" rel="noopener">Ir a Alertas de calidad</a>');
+}
+async function generarAlertasUnidad(decisiones,estados){
+  const d=audit.datos;
+  let ses={};try{ses=JSON.parse(localStorage.getItem("sesionActiva")||"{}").datos||{};}catch(e){}
+  const hoy=new Date(), meses=["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
+  const fecha=String(hoy.getDate()).padStart(2,"0")+"-"+meses[hoy.getMonth()]+"-"+String(hoy.getFullYear()).slice(-2);
+  for(const decision of decisiones){
+    const nombre=decision.nombre;
+    if(!decision.generar){estados.push({nombre,estado:"Omitida",motivo:decision.motivo});continue;}
+    try{
+    const respuesta=audit.unidad[nombre];if(respuesta?.respuesta!=="NO CUMPLE")continue;
+    const h=audit.hallazgos.find(x=>x.origen==="unidad:"+nombre);
+    const clave=audit.id+":"+nombre;
+    const detalle=[nombre,respuesta.observaciones,h?.descripcion].filter(Boolean).join(" · ");
+    const row={origen_auditoria:clave,fecha,fecha_hora_evento:hoy.toLocaleString("sv-SE"),nombre:audit.auditor||userName(),turno:ses.turno||"SIN REGISTRO",cuadrilla:ses.cuadrilla||"SIN REGISTRO",area:ses.area||"EMBARQUES",clasificacion:"TRANSPORTE",hallazgo:detalle.toUpperCase(),ubicacion:d.cortina||"SIN REGISTRO",unidad_envio:d.ue||d.unidad||null,id_transporte:d.eco||null,linea_transportista:d.linea||null,imagenes:[...new Set((h?.fotos||[]).map(f=>f.url).filter(Boolean))]};
+    const {error}=await sb.from("Reportes").upsert(row,{onConflict:"origen_auditoria",ignoreDuplicates:true});if(error)throw new Error("Alerta de transporte: "+error.message);
+    const {data:r,error:err}=await sb.from("Reportes").select("consecutivo,folio").eq("origen_auditoria",clave).single();if(err)throw err;
+    const folio=r.folio||"AC-2627-"+String(r.consecutivo).padStart(3,"0");
+    if(!r.folio){const {data:confirmado,error:e}=await sb.from("Reportes").update({folio}).eq("consecutivo",r.consecutivo).select("folio").single();if(e||!confirmado?.folio)throw e||new Error("Folio no confirmado");}
+    estados.push({nombre,folio,estado:"Registrada"});
+    }catch(e){estados.push({nombre,estado:"Pendiente de confirmar",motivo:e.message});}
+  }
+}
+let cierreAlertasEnCurso=false;
 async function finalizarAuditoria(){
+ if(cierreAlertasEnCurso)return;
+ cierreAlertasEnCurso=true;
+ try{await finalizarAuditoriaInterna();}finally{cierreAlertasEnCurso=false;}
+}
+async function finalizarAuditoriaInterna(){
   if(!audit)return;
   clearTimeout(saveTimer);
   if(guardadoEnCurso)await guardadoEnCurso;
   if(!navigator.onLine){await guardarBorradorLocal(audit);toast("Sin conexión: auditoría guardada en el dispositivo. Finaliza cuando vuelva internet.");return;}
+  aplicarOperacion();
+  audit.datos.regla_logger_phc=true;
+  if(audit.datos.phc_code==="SÍ"&&! ["LOCAL","EXPORT"].includes(audit.datos.operacion_envio)){toast("Selecciona LOCAL o EXPORT.");return;}
   if(!["GRANEL","PALETIZADO","SLIP SHEET","MIXTO","PALETIZADO CON ADITAMENTO","PALETIZADO CON TARIMA BLANCA"].includes(audit.datos.tipo_fisico)||!["SÍ","NO"].includes(audit.datos.phc_code)||!["SÍ","NO"].includes(audit.datos.data_logger)){toast("Actualiza la lista de prioridades: faltan datos automáticos de embarque.");return;}
   if(audit.datos.data_logger==="SÍ"){
     const series=[audit.datos.logger_serie_1,audit.datos.logger_serie_2].map(v=>String(v||"").trim());
@@ -7972,7 +8039,12 @@ async function finalizarAuditoria(){
   if(!(audit.fotos?.embarque||[]).length){toast("Registra evidencia fotográfica de embarque antes de finalizar.");return;}
   const invalid=audit.hallazgos.some(h=>!h.clasificacion||!h.descripcion.trim());
   if(invalid){toast("Completa clasificación y descripción de todos los hallazgos.");return;}
+  const decisiones=await revisarAlertasUnidad();
+  if(decisiones===null)return;
+  const estados=[];
+  audit.datos.decisiones_alertas=decisiones;
   try{
+    await guardarBorradorLocal(audit);
     await subirFotos();
     const hs=audit.hallazgos;
     const result=hs.some(x=>x.clasificacion==="CRÍTICO")?"RECHAZADO":hs.some(x=>["MAYOR","MENOR","OBSERVACIÓN"].includes(x.clasificacion))?"LIBERADO CON OBSERVACIÓN":"LIBERADO";
@@ -7983,6 +8055,10 @@ async function finalizarAuditoria(){
       const {error:insertError}=await sb.from(TABLE).insert({id:audit.id,estado:"EN PROCESO",auditor:audit.auditor||userName(),datos:audit.datos,payload:contenido});
       if(insertError)throw insertError;
     }
+    await generarAlertasUnidad(decisiones,estados);
+    audit.datos.resultados_alertas=estados;
+    await guardarBorradorLocal(audit);
+    if(estados.some(x=>x.estado==="Pendiente de confirmar")){await resumenAlertasUnidad("Alertas pendientes · auditoría sin cerrar",estados);return;}
     const {data:folio,error}=await sb.rpc("finalizar_auditoria_con_folio",{
       p_id:String(audit.id),p_resultado:result,p_auditor:audit.auditor||userName(),
       p_datos:audit.datos,p_payload:contenido,p_observaciones:audit.observaciones||""
@@ -7995,7 +8071,8 @@ async function finalizarAuditoria(){
     await eliminarBorradorLocal(audit.id);
     toast("Auditoría finalizada: "+folio);
     irVista("reportes");
-  }catch(e){toast("No se pudo finalizar: "+e.message+". Verifica que el SQL de folios esté instalado.");}
+    if(estados.length)await resumenAlertasUnidad("Auditoría finalizada · "+folio,estados);
+  }catch(e){if(estados.length)await resumenAlertasUnidad("Auditoría sin cerrar · resultado de alertas",estados);toast("No se pudo finalizar: "+e.message+". Verifica que el SQL de folios esté instalado.");}
 }
 async function generarPDF(reg=audit){
   if(!reg)return;
@@ -8055,14 +8132,15 @@ async function generarPDF(reg=audit){
     }
     bloque("REQUERIMIENTOS ESPECIALES");
     if(reg.reqMaestro){const r=reg.reqMaestro;for(const [k,v] of [["Papeleta",r.papeleta],["Altura máxima",r.altura_maxima||r.altura_tarima],["Tarima",r.tarima],["Estiba",r.estiba],["Requerimientos",r.requerimientos],["Aditamentos",Array.isArray(r.aditamentos)?r.aditamentos.join(", "):r.aditamentos]])if(v!==null&&v!==undefined&&String(v).trim())parrafo(k,v);}else parrafo("Resultado",datos.estado_consulta_requisitos==="ERROR"?"No se pudo consultar el catálogo de requerimientos especiales.":"SIN REQUERIMIENTOS ESPECIALES DE ACUERDO A LO DOCUMENTADO EN LA OPL 19 VIGENTE.");
+    parrafo("Tipo de operación",datos.phc_code==="NO"?"NO APLICA":datos.operacion_envio||"Sin registro");
     bloque("ADITAMENTOS");const aditamentos=Object.entries(reg.aditamentos||{});if(!aditamentos.length)parrafo("Registro","Sin aditamentos registrados");for(const [k,v] of aditamentos)parrafo(k,v&&typeof v==="object"?JSON.stringify(v):v);
     bloque("HALLAZGOS");const hallazgos=reg.hallazgos||[];if(!hallazgos.length)parrafo("Resultado","Sin hallazgos registrados");
     for(let i=0;i<hallazgos.length;i++){const h=hallazgos[i]||{};parrafo(\`Hallazgo \${i+1} · \${h.clasificacion||"SIN CLASIFICAR"}\`,h.descripcion||h.observaciones||"Sin descripción");parrafo("¿Se solicitó reparación?",h.reparacion||"SIN REGISTRO");if(h.bloque||h.pregunta)parrafo("Origen",[h.bloque,h.pregunta].filter(Boolean).join(" · "));for(const f of h.fotos||[])await foto(f.data||f.url||f);}
     bloque("OBSERVACIONES FINALES");parrafo("Observaciones",reg.observaciones||"Sin observaciones");
     bloque("DICTAMEN FINAL");fila([["Resultado de auditoría",reg.resultado||$("resultadoEstimado")?.textContent||"PENDIENTE"]]);
     for(const tipo of ["unidad","embarque"]){const fotos=reg.fotos?.[tipo]||[];if(fotos.length){bloque(\`EVIDENCIA FOTOGRÁFICA · \${tipo}\`);for(const f of fotos)await foto(f.data||f.url||f);}}
-    if(datos.data_logger==="SÍ"||datos.logger_serie_1||datos.logger_serie_2){bloque("DATA LOGGER · NÚMEROS DE SERIE");parrafo("Data Logger 1",datos.logger_serie_1||"Sin registro");parrafo("Data Logger 2",datos.logger_serie_2||"Sin registro");}
-    for(const [k,l] of Object.entries(LOGGER_FOTOS)){const fotos=reg.fotos?.[k]||[];if(fotos.length){bloque(l);for(const f of fotos)await foto(f.data||f.url||f);}}
+    if((!datos.regla_logger_phc||datos.phc_code==="SÍ"&&datos.operacion_envio==="EXPORT")&&datos.operacion_envio!=="LOCAL"&&(datos.data_logger==="SÍ"||datos.logger_serie_1||datos.logger_serie_2)){bloque("DATA LOGGER · NÚMEROS DE SERIE");parrafo("Data Logger 1",datos.logger_serie_1||"Sin registro");parrafo("Data Logger 2",datos.logger_serie_2||"Sin registro");}
+    if((!datos.regla_logger_phc||datos.phc_code==="SÍ"&&datos.operacion_envio==="EXPORT")&&datos.operacion_envio!=="LOCAL")for(const [k,l] of Object.entries(LOGGER_FOTOS)){const fotos=reg.fotos?.[k]||[];if(fotos.length){bloque(l);for(const f of fotos)await foto(f.data||f.url||f);}}
     const total=doc.getNumberOfPages();for(let n=1;n<=total;n++){
       doc.setPage(n);doc.setDrawColor(220);doc.line(10,280,200,280);doc.setFont("helvetica","bold");doc.setFontSize(8);doc.setTextColor(80);doc.text("AUDITOR: "+valor(auditor),105,285,{align:"center"});
       doc.setFont("helvetica","normal");doc.setFontSize(7);doc.text("UE "+valor(ue)+"  |  "+n+"/"+total,195,290,{align:"right"});
