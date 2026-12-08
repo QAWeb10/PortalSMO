@@ -40,6 +40,43 @@ PortalAuthRender(`<!DOCTYPE html>
 \x3cscript src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"><\/script>
 \x3cscript src="https://cdn.jsdelivr.net/npm/chart.js"><\/script>
 \x3cscript src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"><\/script>
+\x3cscript id="qa-visual-chart-final">
+(function(){
+ if(!window.Chart || !Chart.register) return;
+ const white='#f1f5f9';
+ function tune(chart){
+   const cfg=chart.config.options || (chart.config.options={});
+   const p=cfg.plugins || (cfg.plugins={});
+   if(p.tooltip!==false) p.tooltip=Object.assign({},p.tooltip,{backgroundColor:'#101e30',titleColor:'#fff',bodyColor:'#fff',footerColor:'#fff',borderColor:'#8295a9',borderWidth:1});
+   if(p.legend!==false){p.legend=p.legend||{};p.legend.labels=Object.assign({},p.legend.labels,{color:white});}
+   const n=(chart.data.labels||[]).length;
+   const horizontal=cfg.indexAxis==='y';
+   if(!['chartPareto','chartParetoExpanded'].includes(chart.canvas?.id) && p.datalabels!==false && (p.datalabels || window.ChartDataLabels)){
+     p.datalabels=Object.assign({},p.datalabels,{color:white,clip:false,clamp:true,textStrokeColor:'#172b40',textStrokeWidth:2});
+     if(n>15 && !horizontal && p.datalabels.display!==false) p.datalabels.display='auto';
+   }
+   if(chart.config.type==='bar'){
+     cfg.layout=cfg.layout||{};
+     const pad=cfg.layout.padding;
+     cfg.layout.padding=Object.assign({top:12,right:8,bottom:4,left:4},typeof pad==='number'?{top:pad,right:pad,bottom:pad,left:pad}:pad);
+     if(horizontal) cfg.layout.padding.right=Math.max(48,cfg.layout.padding.right||0);
+     else cfg.layout.padding.top=Math.max(24,cfg.layout.padding.top||0);
+
+   }
+   Object.keys(cfg.scales||{}).forEach(function(k){
+     const s=cfg.scales[k];if(!s||typeof s!=='object')return;
+     s.ticks=Object.assign({},s.ticks,{color:white});
+     if(s.grid!==false)s.grid=Object.assign({},s.grid,{color:'rgba(226,237,250,.14)'});
+     if(s.title)s.title.color=white;
+     if(!horizontal && k==='x' && n>15){s.ticks.autoSkip=true;s.ticks.maxTicksLimit=12;s.ticks.maxRotation=45;}
+     if(horizontal && k==='y' && n>12)s.ticks.autoSkip=false;
+   });
+ }
+ Chart.register({id:'qaVisualFinal20261208',beforeInit:tune,beforeUpdate:tune});
+ Object.values(Chart.instances||{}).forEach(function(c){c.update('none');});
+})();
+<\/script>
+
 
 <style>
 :root{
@@ -3024,9 +3061,7 @@ header.qa-unified-header,header.appbar.qa-unified-header,#mainHeader.qa-unified-
   -webkit-backdrop-filter:blur(13px)!important;
   color:var(--smo-dash-ink)!important
 }
-.chart-card *, .chart-container *, .chart-panel *, .graph-card *, .grafica-card *, .heatmap-card *{
-  color:var(--smo-dash-ink)!important
-}
+
 .chart-card .chart-title,.chart-card .chart-title h3,.chart-card h3,.chart-card h4,.chart-card .title,
 .chart-container h3,.chart-panel h3,.graph-card h3,.grafica-card h3,.heatmap-card h3{
  color:#FFFFFF!important;
@@ -3244,7 +3279,7 @@ header.qa-unified-header,header.appbar.qa-unified-header,#mainHeader.qa-unified-
     <article class="kpi">
 
       <div class="kpi-label">
-        TOTAL DE AUDITORÍAS
+        Total de auditorías
       </div>
 
       <div
@@ -3255,7 +3290,7 @@ header.qa-unified-header,header.appbar.qa-unified-header,#mainHeader.qa-unified-
       </div>
 
       <div class="kpi-detail">
-        AUDITORÍAS REALIZADAS
+        Auditorías realizadas
       </div>
 
     </article>
@@ -3263,7 +3298,7 @@ header.qa-unified-header,header.appbar.qa-unified-header,#mainHeader.qa-unified-
     <article class="kpi">
 
       <div class="kpi-label">
-        AUDITORÍAS CON ERROR
+        Con desviación
       </div>
 
       <div
@@ -3274,7 +3309,7 @@ header.qa-unified-header,header.appbar.qa-unified-header,#mainHeader.qa-unified-
       </div>
 
       <div class="kpi-detail">
-        AUDITORÍAS CON AL MENOS UN HALLAZGO
+        Al menos un hallazgo
       </div>
 
     </article>
@@ -3282,7 +3317,7 @@ header.qa-unified-header,header.appbar.qa-unified-header,#mainHeader.qa-unified-
     <article class="kpi">
 
       <div class="kpi-label">
-        TASA DE ERROR
+        Tasa de desviación
       </div>
 
       <div
@@ -3293,7 +3328,7 @@ header.qa-unified-header,header.appbar.qa-unified-header,#mainHeader.qa-unified-
       </div>
 
       <div class="kpi-detail">
-        AUDITORÍAS CON ERROR / TOTAL
+        Respecto al total auditado
       </div>
 
     </article>
@@ -3312,7 +3347,7 @@ header.qa-unified-header,header.appbar.qa-unified-header,#mainHeader.qa-unified-
       </div>
 
       <div class="kpi-detail">
-        HALLAZGOS INDIVIDUALES DETECTADOS
+        Desviaciones individuales
       </div>
 
     </article>
@@ -3331,7 +3366,7 @@ header.qa-unified-header,header.appbar.qa-unified-header,#mainHeader.qa-unified-
       </div>
 
       <div class="kpi-detail">
-        ORÍGENES CON AUDITORÍAS
+        Orígenes auditados
       </div>
 
     </article>
@@ -3345,7 +3380,25 @@ header.qa-unified-header,header.appbar.qa-unified-header,#mainHeader.qa-unified-
   </section>
 
   <section class="charts-grid">
+  <article class="chart-card" id="plantComparison">
+    <div class="chart-title">Desempeño de auditorías por planta</div>
+    <div class="plant-legend"> <span class="plant-dot bad"></span> Con desviación <span class="plant-dot good"></span> Sin desviación · Con desviación / total</div>
+    <div id="plantRows" aria-live="polite"></div>
+  </article>
 
+    <article class="chart-card" id="paretoCard">
+
+      <div class="pareto-header">
+        <div class="chart-title">Tendencia de auditorías y desviaciones</div>
+        <select id="trendPeriod" aria-label="Periodicidad" onchange="actualizar()"><option value="month">Mensual</option><option value="week">Semanal</option></select>
+      </div>
+
+      <div id="trendSummary" aria-live="polite"></div>
+      <div class="chart-body">
+        <div id="chartPareto" style="width:100%;height:100%;overflow:hidden"></div>
+      </div>
+
+    </article>
     <article class="chart-card wide">
 
       <div class="product-chart-header">
@@ -3380,17 +3433,7 @@ header.qa-unified-header,header.appbar.qa-unified-header,#mainHeader.qa-unified-
 
     </article>
 
-    <article class="chart-card">
 
-      <div class="chart-title">
-        ERRORES POR PLANTA
-      </div>
-
-<div class="chart-body">
-        <canvas id="chartPlanta"></canvas>
-      </div>
-
-    </article>
 
     <article class="chart-card">
       <div class="chart-title">MESES CON MÁS ERRORES · TOP 10</div>
@@ -3411,22 +3454,9 @@ header.qa-unified-header,header.appbar.qa-unified-header,#mainHeader.qa-unified-
 
     </article>
 
-    <article class="chart-card wide" id="paretoCard">
 
-      <div class="pareto-header">
-        <div class="chart-title">PARETO DE LAS DESVIACIONES</div>
-        <button type="button" id="expandPareto" class="chart-expand-btn" aria-expanded="false" onclick="alternarPareto()">⤢ AMPLIAR</button>
-      </div>
-
-      <div class="chart-body">
-        <canvas id="chartPareto"></canvas>
-      </div>
-
-    </article>
 
   </section>
-
-  <div id="paretoBackdrop" class="pareto-backdrop" aria-hidden="true" onclick="alternarPareto(false)"></div>
 
   <div
     id="estado"
@@ -4629,6 +4659,25 @@ function crearBarra(
   horizontal=false
 ){
 
+  const canvas = $(id);
+  let host = canvas.parentElement;
+  if (horizontal && labels.length > 12) {
+    if (!host.classList.contains('qa-dense-chart-inner')) {
+      const inner = document.createElement('div');
+      inner.className = 'qa-dense-chart-inner';
+      host.classList.add('qa-dense-chart');
+      host.appendChild(inner);
+      inner.appendChild(canvas);
+      host = inner;
+    }
+    host.style.height = Math.max(300, labels.length * 25 + 48) + 'px';
+  } else if (host.classList.contains('qa-dense-chart-inner')) {
+    const outer = host.parentElement;
+    outer.appendChild(canvas);
+    host.remove();
+    outer.classList.remove('qa-dense-chart');
+  }
+
   return new Chart(
     $(id),
     {
@@ -5069,27 +5118,6 @@ function crearPareto(
 
 }
 
-function alternarPareto(expandir){
-  const card = $('paretoCard');
-  const backdrop = $('paretoBackdrop');
-  const button = $('expandPareto');
-  if (!card || !backdrop || !button) return;
-  const abrir = typeof expandir === 'boolean'
-    ? expandir
-    : !card.classList.contains('pareto-expanded');
-  card.classList.toggle('pareto-expanded', abrir);
-  backdrop.classList.toggle('visible', abrir);
-  backdrop.setAttribute('aria-hidden', String(!abrir));
-  button.setAttribute('aria-expanded', String(abrir));
-  button.textContent = abrir ? '✕ CERRAR' : '⤢ AMPLIAR';
-  if (charts.pareto) requestAnimationFrame(() => charts.pareto.resize());
-}
-
-document.addEventListener('keydown', event => {
-  if (event.key === 'Escape') alternarPareto(false);
-}
-);
-
 function destruirCharts(){
 
   Object
@@ -5180,6 +5208,110 @@ function actualizarKPIs(
 
 }
 
+function renderPlantComparison(rows, errores){
+  const groups = new Map();
+  const failed = new Set(errores);
+  for(const r of rows){
+    const name = planta(r);
+    if(!groups.has(name)) groups.set(name,{name,total:0,bad:0});
+    const g = groups.get(name);
+    g.total++;
+    if(failed.has(r)) g.bad++;
+  }
+  const target = $('plantRows');
+  target.replaceChildren();
+  if(!groups.size){target.textContent='Sin auditorías para los filtros seleccionados.';return;}
+  for(const g of [...groups.values()].sort((a,b)=>b.bad/b.total-a.bad/a.total || b.total-a.total || a.name.localeCompare(b.name))){
+    const pct = g.bad/g.total*100;
+    const item = document.createElement('div'); item.className='plant-item';
+    const head = document.createElement('div'); head.className='plant-head';
+    const name = document.createElement('span'); name.textContent=g.name;
+    const count = document.createElement('span'); count.textContent=g.bad+' / '+g.total; count.title='Auditorías con desviación / total auditado';
+    const rate = document.createElement('span'); rate.className=g.bad?'plant-rate bad':'plant-rate good'; rate.textContent=pct.toFixed(1)+'%';
+    head.append(name,count,rate);
+    const bar = document.createElement('div'); bar.className='plant-bar'; bar.setAttribute('role','img'); bar.setAttribute('aria-label',g.bad+' con desviación, '+(g.total-g.bad)+' sin desviación');
+    const bad=document.createElement('span'); bad.className='bad'; bad.style.width=pct+'%';
+    const good=document.createElement('span'); good.className='good'; good.style.width=(100-pct)+'%';
+    bar.append(bad,good); item.append(head,bar); target.append(item);
+  }
+}
+
+function crearTendencia(rows, errores, canvasId = 'chartPareto'){
+  const weekly = $('trendPeriod').value === 'week';
+  const start = d => {
+    const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    if(weekly) x.setDate(x.getDate() - (x.getDay()+6)%7);
+    else x.setDate(1);
+    return x;
+  };
+  const next = d => {const x=new Date(d); if(weekly)x.setDate(x.getDate()+7);else x.setMonth(x.getMonth()+1);return x;};
+  const groups=new Map(), failed=new Set(errores);
+  let missing=0;
+  for(const r of rows){
+    const d=fechaRegistro(r); if(!d){missing++;continue;}
+    const k=+start(d); if(!groups.has(k))groups.set(k,{total:0,bad:0});
+    const g=groups.get(k);g.total++;if(failed.has(r))g.bad++;
+  }
+  const keys=[...groups.keys()].sort((a,b)=>a-b), periods=[];
+  if(keys.length)for(let d=new Date(keys[0]);+d<=keys[keys.length-1];d=next(d))periods.push({date:d,...(groups.get(+d)||{total:0,bad:0})});
+  const rates=periods.map(g=>g.total?g.bad/g.total*100:null);
+  const last=periods.length-1, current=periods[last], partial=current && +next(current.date)>Date.now();
+  const fmt=n=>n.toFixed(1);
+  const summary = $('trendSummary');
+  summary.replaceChildren();
+  summary.dataset.direction = 'flat';
+  const addSummary = (parent, className, value) => {
+    const node = document.createElement('div');
+    node.className = className;
+    node.textContent = value;
+    parent.append(node);
+    return node;
+  };
+  const previous = periods[last - 1];
+  if (current) {
+    const delta = previous && previous.total ? rates[last] - rates[last - 1] : null;
+    const roundedDelta = delta === null ? null : Number(delta.toFixed(1));
+    summary.dataset.direction = roundedDelta > 0 ? 'up' : roundedDelta < 0 ? 'down' : 'flat';
+    const cards = addSummary(summary, 'trend-cards', '');
+    const actual = addSummary(cards, 'trend-tile trend-current', '');
+    addSummary(actual, 'trend-label', partial ? 'Periodo actual*' : 'Último periodo');
+    addSummary(actual, 'trend-value', fmt(rates[last]) + '%');
+    addSummary(actual, 'trend-count', current.bad + ' de ' + current.total + ' auditorías');
+    const prior = addSummary(cards, 'trend-tile', '');
+    addSummary(prior, 'trend-label', 'Periodo anterior');
+    addSummary(prior, 'trend-value', previous && previous.total ? fmt(rates[last - 1]) + '%' : '—');
+    addSummary(prior, 'trend-count', previous && previous.total ? previous.bad + ' de ' + previous.total + ' auditorías' : 'Sin datos');
+    const footer = addSummary(summary, 'trend-footer', '');
+    const change = addSummary(footer, 'trend-change', roundedDelta === null ? 'Sin comparación' : roundedDelta === 0 ? 'Sin cambio' : (roundedDelta > 0 ? '↑ +' : '↓ −') + fmt(Math.abs(roundedDelta)) + ' pp · ' + (roundedDelta > 0 ? 'Aumento' : 'Mejora'));
+    change.title = 'Variación de la tasa en puntos porcentuales';
+    if (partial) addSummary(footer, 'trend-note', '*Periodo en curso');
+  } else {
+    addSummary(summary, 'trend-label', 'Sin auditorías con fecha');
+  }
+  if (missing) addSummary(summary, 'trend-note', missing + ' sin fecha (incluidas en indicadores)');
+  const host = $(canvasId);
+  host.replaceChildren();
+  if (!periods.length) {host.textContent='Sin auditorías con fecha';return;}
+  const ns='http://www.w3.org/2000/svg';
+  const w=Math.max(420,periods.length*42+90), h=280, left=42,right=w-42,top=35,bottom=238;
+  const max=Math.max(5,Math.ceil(Math.max(...periods.map(g=>g.total))/5)*5);
+  const step=(right-left)/periods.length;
+  const svg=document.createElementNS(ns,'svg');
+  svg.setAttribute('viewBox','0 0 '+w+' '+h);svg.style.width='100%';svg.style.minWidth='0';svg.style.height='100%';
+  svg.setAttribute('role','img');svg.setAttribute('aria-label','Tendencia de auditorías y tasa de desviación');host.append(svg);
+  function el(tag,attrs,txt,parent=svg){const n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(txt!==undefined)n.textContent=txt;parent.append(n);return n;}
+  const text=(x,y,t,anchor='middle',fill='#e2e8f0')=>el('text',{x,y,'text-anchor':anchor,fill,'font-size':10},t);
+  for(let i=0;i<=5;i++){const y=bottom-(bottom-top)*i/5;el('line',{x1:left,x2:right,y1:y,y2:y,stroke:'#64748b','stroke-opacity':.5});text(left-5,y+3,Math.round(max*i/5),'end');text(right+5,y+3,i*20+'%','start');}
+  text(left,14,'Con desviación','start','#fca5a5');text(left+105,14,'Sin desviación','start','#9fc2df');text(left+205,14,'Tasa %','start','#fbd477');
+  let prev=null;
+  periods.forEach((g,i)=>{const x=left+step*(i+.5), bw=Math.min(42,step*.65), bad=(bottom-top)*g.bad/max, good=(bottom-top)*(g.total-g.bad)/max;
+    const group=el('g',{});el('rect',{x:x-bw/2,y:bottom-bad,width:bw,height:bad,fill:'#e46b68'},undefined,group);el('rect',{x:x-bw/2,y:bottom-bad-good,width:bw,height:good,fill:'#688ba9'},undefined,group);
+    const label=g.date.toLocaleDateString('es-MX',weekly?{day:'2-digit',month:'short',year:'2-digit'}:{month:'short',year:'2-digit'});
+    el('title',{},label+' · Total: '+g.total+' · Con desviación: '+g.bad+' · Tasa: '+(rates[i]===null?'N/D':fmt(rates[i])+'%'),group);
+    if(i===0 || i===periods.length-1 || i%Math.max(1,Math.ceil(periods.length/8))===0)text(x,bottom+15,label);if(rates[i]===null){prev=null;return;}const y=bottom-(bottom-top)*rates[i]/100;if(prev)el('line',{x1:prev.x,y1:prev.y,x2:x,y2:y,stroke:'#fbd477','stroke-width':2});const dot=el('circle',{cx:x,cy:y,r:3,fill:'#fbd477'});el('title',{},label+' · '+fmt(rates[i])+'%',dot);prev={x,y};
+  });
+}
+
 function actualizar(){
 
   const rows =
@@ -5222,29 +5354,7 @@ function actualizar(){
       true
     );
 
-  const p =
-    contar(
-      errores,
-      planta
-    );
-
-  charts.planta =
-    crearBarra(
-      'chartPlanta',
-
-      p.map(
-        x =>
-          x[0]
-            .toUpperCase()
-      ),
-
-      p.map(
-        x =>
-          x[1]
-      ),
-
-      p.length >= 1
-    );
+  renderPlantComparison(rows, errores);
 
   const erroresPorMes = new Map();
   errores.forEach(registro => {
@@ -5290,28 +5400,12 @@ function actualizar(){
       a.length >= 1
     );
 
-  const pareto =
-    contar(
-      hallazgos,
-      r =>
-        r.hallazgo
-    );
-
-  charts.pareto =
-    crearPareto(
-      'chartPareto',
-
-      pareto.map(
-        x =>
-          x[0]
-            .toUpperCase()
-      ),
-
-      pareto.map(
-        x =>
-          x[1]
-      )
-    );
+  try {
+    crearTendencia(rows, errores);
+  } catch (error) {
+    console.error('Error al renderizar tendencia', error);
+    $('chartPareto').textContent = 'No se pudo dibujar la gráfica.';
+  }
 
   const campoProducto =
     $('modoGcas')?.value === 'descripcion'
@@ -5327,12 +5421,12 @@ function actualizar(){
     campoProducto === 'descripcion'
   );
 
-  charts.gcas = crearBarra(
+  try { charts.gcas = crearBarra(
     'chartGcas',
     productosAgrupados.map(x => x[0].toUpperCase()),
     productosAgrupados.map(x => x[1]),
     true
-  );
+  ); } catch(error) { console.error('Error al renderizar GCAS',error); Chart.getChart($('chartGcas'))?.destroy(); }
 
   actualizarKPIs(
     rows,
@@ -5358,7 +5452,7 @@ function actualizar(){
 
     \`\${hallazgos.length.toLocaleString('es-MX')} HALLAZGOS INDIVIDUALES · \` +
 
-    \`\${tasa.toFixed(1)}% TASA DE ERROR\`;
+    \`\${tasa.toFixed(1)}% Tasa de desviación\`;
 
 }
 
@@ -5821,6 +5915,7 @@ cargar();
     const unifyColors={
       id:'qaUnifiedColors',
       beforeUpdate(chart){
+        if(['chartPareto','chartParetoExpanded'].includes(chart.canvas?.id)) return;
         const type=chart.config.type;
         chart.data.datasets.forEach((ds,i)=>{
           const color=palette[i%palette.length];
@@ -7148,9 +7243,107 @@ body.qa-smo-homologated > header#mainHeader.qa-smo-reference-header .qa-smo-hidd
 }
 )();
 <\/script>
+
+<style id="qa-visual-final-20261208">
+body.qa-smo-homologated :is(.chart-card,.chart-box,.heatmap-card,.card,.panel) :is(input,select,textarea,option),
+body.qa-smo-homologated :is(input,select,textarea,option){color:#172b40!important;background-color:#f8fafc!important;}
+body.qa-smo-homologated :is(.rank,.total-pill,.count-pill,.filter-count){background:#e2e8f0!important;color:#172b40!important;border:1px solid #a9bacb!important;text-shadow:none!important;}
+body.qa-smo-homologated :is(.heat-empty,.heat-level-0,.heat-0){background:#34465a!important;color:#eaf2fc!important;}
+body.qa-smo-homologated :is(.heat-level-1,.heat-level-2,.heat-level-3,.heat-1,.heat-2){color:#172b40!important;}
+body.qa-smo-homologated :is(.heat-level-4,.heat-level-5,.heat-3,.heat-4){color:#fff!important;}
+body.qa-smo-homologated :is(.heat-cell) :is(.heat-day,.heat-count,.heat-label){color:inherit!important;text-shadow:none!important;}
+body.qa-smo-homologated :is(.heatmap-expand,.heatmap-close,.heatmap-modal-close){background:#34465a!important;color:#fff!important;border:1px solid #8295a9!important;}
+body.qa-smo-homologated :is(.filters-card,.filter-card,.filters){padding:10px 14px!important;min-height:0!important;}
+body.qa-smo-homologated :is(.filters-grid,.filter-body){gap:10px!important;padding-block:8px!important;}
+body.qa-smo-homologated :is(.filter-actions,.acciones-filtros){gap:8px!important;margin-top:6px!important;padding-block:0!important;}
+body.qa-smo-homologated :is(.filters-card,.filter-card,.filters) :is(input,select,button){min-height:34px!important;padding-block:6px!important;}
+body.qa-smo-homologated :is(.chart-card,.chart-box,.heatmap-card){min-width:0;}
+body.qa-smo-homologated :is(.chart-title,.chart-header){margin-bottom:8px!important;}
+body.qa-smo-homologated :is(.chart-card,.chart-box) canvas{max-width:100%;}
+body.qa-smo-homologated .qa-dense-chart{overflow-y:auto!important;max-height:520px!important;}
+body.qa-smo-homologated .qa-dense-chart-inner{position:relative;width:100%;}
+</style>
+<style id="qa-audit-receipt-refinement">
+html body.qa-smo-homologated .wrap {text-transform:none!important;}
+html body.qa-smo-homologated .wrap :is(.chart-title,.field label,.kpi-label,.kpi-detail,.btn,.chart-mode label,.chart-mode select,.chart-expand-btn,.status){font-weight:500!important;letter-spacing:0!important;text-transform:none!important;text-shadow:none!important;}
+html body.qa-smo-homologated .wrap .kpi .kpi-value{font-weight:600!important;text-shadow:none!important;font-variant-numeric:tabular-nums;}
+html body.qa-smo-homologated .wrap .kpi{min-height:88px!important;padding:12px!important;background:#203244!important;box-shadow:none!important;border-color:#526579!important;}
+html body.qa-smo-homologated .wrap .kpi::before{display:none!important;}
+html body.qa-smo-homologated .wrap .kpi:nth-child(3){background:#382631!important;border-color:#ef6464!important;}
+html body.qa-smo-homologated .wrap .kpi:nth-child(2){border-color:#bc7777!important;}
+html body.qa-smo-homologated .wrap .kpi:nth-child(4){border-color:#d98a42!important;}
+html body.qa-smo-homologated .wrap .kpi:nth-child(6){border-color:#b3a064!important;}
+html body.qa-smo-homologated .wrap .kpi :is(#kpiErrores,#kpiTasa){color:#fca5a5!important;}
+html body.qa-smo-homologated .wrap .kpi #kpiHallazgos{color:#fdba74!important;}
+html body.qa-smo-homologated .wrap .kpi #kpiProducto{color:#fef08a!important;}
+html body.qa-smo-homologated .wrap .kpi-label{font-size:12px!important;margin-bottom:6px!important;}
+html body.qa-smo-homologated .wrap .kpi-detail{font-size:11px!important;margin-top:6px!important;}
+html body.qa-smo-homologated .wrap .filters-card{padding:8px 12px!important;margin-bottom:10px!important;}
+html body.qa-smo-homologated .wrap .filters-grid{padding-block:0!important;gap:8px!important;}
+html body.qa-smo-homologated .wrap .field label{font-size:11px!important;margin-bottom:4px!important;}
+#plantComparison{height:auto!important;margin-bottom:14px;padding:15px!important;}
+#plantComparison .chart-title{font-size:15px!important;}
+#plantRows{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 18px;max-height:none;overflow:visible;padding:2px 0;}
+#plantComparison .plant-legend{display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:10px;flex-wrap:wrap;}
+#plantComparison .plant-dot{width:10px;height:10px;border-radius:3px;display:inline-block;}
+#plantComparison .plant-head{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;font-size:12px;margin-bottom:5px;}
+#plantComparison .plant-head span{overflow-wrap:anywhere;text-shadow:none!important;font-weight:400!important;}
+#plantComparison .plant-bar{display:flex;height:7px;border-radius:4px;overflow:hidden;background:#34465a;}
+#plantComparison .bad:not(.plant-rate){background:#e46b68;}
+#plantComparison .good:not(.plant-rate){background:#55b991;}
+html body.qa-smo-homologated .wrap #plantComparison .plant-rate.bad{color:#fca5a5!important;}
+html body.qa-smo-homologated .wrap #plantComparison .plant-rate.good{color:#86efac!important;}
+@media(max-width:760px){#plantRows{grid-template-columns:1fr;}#plantComparison .plant-head{font-size:11px;}}
+
+#plantComparison{padding:10px 12px!important;margin-bottom:10px!important;}
+#plantComparison .plant-head{font-size:11px;margin-bottom:3px;gap:5px;}
+#plantComparison .plant-legend{margin-bottom:5px;}
+#trendSummary{font-size:12px;font-weight:400!important;color:#e2e8f0!important;padding:6px 0;}
+#trendSummary[data-direction="up"]{color:#fca5a5!important;}
+#trendSummary[data-direction="down"]{color:#86efac!important;}
+#trendPeriod{background:#203244;color:#f1f5f9;border:1px solid #64748b;border-radius:6px;padding:5px;font-size:12px;}
+#paretoCard .pareto-header{flex-wrap:wrap;gap:6px;}
+@media(min-width:761px) and (max-width:1050px){#plantRows{grid-template-columns:repeat(2,minmax(0,1fr));}}
+</style>
+<style id="qa-audit-v3">
+html body.qa-smo-homologated .wrap .charts-grid #plantComparison{grid-column:auto!important;height:100%!important;margin:0!important;min-width:0;box-sizing:border-box;}
+#plantRows{grid-template-columns:minmax(0,1fr)!important;max-height:310px!important;overflow-y:auto!important;gap:8px!important;padding-right:6px;scrollbar-width:thin;scrollbar-color:#71869b transparent;}
+#plantComparison .plant-head{font-size:11px!important;}
+#paretoCard:not(.pareto-expanded) .chart-body{height:310px!important;min-height:0!important;padding:0!important;}
+#paretoCard:not(.pareto-expanded) #chartPareto{min-height:0!important;}
+#paretoCard .pareto-header{gap:5px!important;}
+#trendPeriod{width:auto!important;max-width:110px;}
+html body.qa-smo-homologated .wrap .chart-card:has(#chartGcas){grid-column:auto!important;}
+html body.qa-smo-homologated .wrap .chart-card:has(#chartGcas) .chart-body{height:320px!important;min-height:0!important;overflow-y:auto!important;}
+</style>
+<style id="qa-audit-v5-expand">
+html body.qa-smo-homologated .wrap #paretoCard .chart-body{display:block!important;position:relative!important;flex:none!important;width:100%!important;height:310px!important;min-height:310px!important;max-height:310px!important;padding:0!important;box-sizing:border-box!important;}
+#chartPareto,#chartParetoExpanded{display:block!important;min-height:0!important;max-width:100%!important;max-height:100%!important;}
+#auditTrendDialog{width:min(94vw,1400px);height:88vh;max-width:94vw;max-height:94vh;padding:18px;border:1px solid #64748b;border-radius:14px;background:#203244;color:#f1f5f9;overflow:auto;box-sizing:border-box;}
+#auditTrendDialog::backdrop{background:rgba(5,15,28,.78);}
+.expanded-trend-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+.expanded-trend-head span{flex:1;}
+#expandedTrendSummary{padding:10px 0;font-size:12px;color:#e2e8f0!important;}
+#auditTrendDialog .expanded-trend-body{position:relative;display:block;width:100%;height:calc(88vh - 120px);min-height:180px;}
+</style>
+<style id="qa-audit-v8-summary">
+html body .wrap #paretoCard #trendSummary{display:grid!important;gap:5px!important;padding:5px 0!important;line-height:1.2!important;text-transform:none!important;flex:none!important;}
+html body .wrap #paretoCard #trendSummary .trend-cards{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;}
+html body .wrap #paretoCard #trendSummary .trend-tile{background:#172a3b;border-radius:7px;padding:7px 9px;min-width:0;}
+html body .wrap #paretoCard #trendSummary .trend-tile div,html body .wrap #paretoCard #trendSummary .trend-footer div{font-weight:400!important;text-transform:none!important;text-shadow:none!important;color:#dce5ef!important;font-size:11px!important;}
+html body .wrap #paretoCard #trendSummary .trend-tile .trend-value{font-size:24px!important;font-weight:500!important;line-height:1.15!important;margin:2px 0;color:#f1f5f9!important;}
+html body .wrap #paretoCard #trendSummary[data-direction="up"] :is(.trend-current .trend-value,.trend-footer .trend-change){color:#fca5a5!important;}
+html body .wrap #paretoCard #trendSummary[data-direction="down"] :is(.trend-current .trend-value,.trend-footer .trend-change){color:#86efac!important;}
+html body .wrap #paretoCard #trendSummary .trend-footer{display:flex!important;justify-content:space-between;align-items:center;gap:5px;flex-wrap:wrap;}
+html body .wrap #paretoCard #trendSummary .trend-note{font-size:10px!important;color:#cbd5e1!important;}
+html body.qa-smo-homologated .wrap #paretoCard .chart-body,html body .wrap #paretoCard .chart-body{height:220px!important;min-height:0!important;max-height:220px!important;overflow:hidden!important;flex:none!important;padding:0!important;}
+html body .wrap #paretoCard #chartPareto{height:100%!important;min-height:0!important;overflow:hidden!important;}
+html body .wrap #paretoCard #chartPareto svg{display:block;width:100%!important;height:100%!important;min-width:0!important;}
+</style>
 </body>
 </html>
 `);
 </script>
+
 </body>
 </html>

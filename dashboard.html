@@ -39,6 +39,52 @@ PortalAuthRender(` <!DOCTYPE html>
 \x3cscript src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"><\/script>
 \x3cscript src="https://cdn.jsdelivr.net/npm/chart.js"><\/script>
 \x3cscript src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"><\/script>
+\x3cscript id="qa-visual-chart-final">
+(function(){
+ if(!window.Chart || !Chart.register) return;
+ const white='#f1f5f9';
+ function tune(chart){
+   const cfg=chart.config.options || (chart.config.options={});
+   const p=cfg.plugins || (cfg.plugins={});
+   if(p.tooltip!==false) p.tooltip=Object.assign({},p.tooltip,{backgroundColor:'#101e30',titleColor:'#fff',bodyColor:'#fff',footerColor:'#fff',borderColor:'#8295a9',borderWidth:1});
+   if(p.legend!==false){p.legend=p.legend||{};p.legend.labels=Object.assign({},p.legend.labels,{color:white});}
+   const n=(chart.data.labels||[]).length;
+   const horizontal=cfg.indexAxis==='y';
+   if(p.datalabels!==false && (p.datalabels || window.ChartDataLabels)){
+     p.datalabels=Object.assign({},p.datalabels,{color:white,clip:false,clamp:true,textStrokeColor:'#172b40',textStrokeWidth:2});
+     if(n>15 && !horizontal && p.datalabels.display!==false) p.datalabels.display='auto';
+   }
+   if(chart.config.type==='bar'){
+     cfg.layout=cfg.layout||{};
+     const pad=cfg.layout.padding;
+     cfg.layout.padding=Object.assign({top:12,right:8,bottom:4,left:4},typeof pad==='number'?{top:pad,right:pad,bottom:pad,left:pad}:pad);
+     if(horizontal) cfg.layout.padding.right=Math.max(48,cfg.layout.padding.right||0);
+     else cfg.layout.padding.top=Math.max(24,cfg.layout.padding.top||0);
+     if(horizontal && n>12 && chart.canvas && chart.canvas.parentElement){
+       const parent=chart.canvas.parentElement;
+       if(!parent.classList.contains('qa-dense-chart-inner')){
+         const inner=document.createElement('div');inner.className='qa-dense-chart-inner';
+         parent.classList.add('qa-dense-chart');parent.appendChild(inner);inner.appendChild(chart.canvas);
+       }
+       chart.canvas.parentElement.style.height=Math.max(300,n*25+48)+'px';
+     } else if(horizontal && chart.canvas && chart.canvas.parentElement.classList.contains('qa-dense-chart-inner')){
+       chart.canvas.parentElement.style.height=Math.max(260,n*25+48)+'px';
+     }
+   }
+   Object.keys(cfg.scales||{}).forEach(function(k){
+     const s=cfg.scales[k];if(!s||typeof s!=='object')return;
+     s.ticks=Object.assign({},s.ticks,{color:white});
+     if(s.grid!==false)s.grid=Object.assign({},s.grid,{color:'rgba(226,237,250,.14)'});
+     if(s.title)s.title.color=white;
+     if(!horizontal && k==='x' && n>15){s.ticks.autoSkip=true;s.ticks.maxTicksLimit=12;s.ticks.maxRotation=45;}
+     if(horizontal && k==='y' && n>12)s.ticks.autoSkip=false;
+   });
+ }
+ Chart.register({id:'qaVisualFinal20261208',beforeInit:tune,beforeUpdate:tune});
+ Object.values(Chart.instances||{}).forEach(function(c){c.update('none');});
+})();
+<\/script>
+
 <style>
 
   :root{
@@ -4731,9 +4777,7 @@ header.qa-unified-header,header.appbar.qa-unified-header,#mainHeader.qa-unified-
   -webkit-backdrop-filter:blur(13px)!important;
   color:var(--smo-dash-ink)!important
 }
-.chart-card *, .chart-container *, .chart-panel *, .graph-card *, .grafica-card *, .heatmap-card *{
-  color:var(--smo-dash-ink)!important
-}
+
 .chart-card .chart-title,.chart-card .chart-title h3,.chart-card h3,.chart-card h4,.chart-card .title,
 .chart-container h3,.chart-panel h3,.graph-card h3,.grafica-card h3,.heatmap-card h3{
  color:#FFFFFF!important;
@@ -5276,6 +5320,57 @@ html body main.wrap > .row-1 > .card:first-child .card-body .acciones-filtros{
 </div>
 </div>
 
+</section>
+<section class="transport-dashboard" id="transportDashboard">
+  <div class="transport-dashboard-topbar">
+    <h2 class="transport-section-heading">Dashboard de transporte</h2>
+    <div class="transport-topbar-actions">
+      <label class="transport-tipo-label" for="filtroTipoLineaTransporte">Tipo de línea</label>
+      <select id="filtroTipoLineaTransporte" class="transport-tipo-select" onchange="actualizarDashboardTransporte(datosFiltrados)">
+        <option value="TODOS" selected>TR1 + TR2</option>
+        <option value="TR1">Solo TR1</option>
+        <option value="TR2">Solo TR2</option>
+      </select>
+      <button type="button" class="transport-back-button" onclick="volverDashboardPrincipal()">← Volver al dashboard principal</button>
+    </div>
+  </div>
+  <div class="transport-kpis">
+    <div class="transport-kpi"><span>Hallazgos de transporte</span><strong id="transportKpiTotal">0</strong></div>
+    <div class="transport-kpi"><span>Áreas de detección</span><strong id="transportKpiAreas">0</strong></div>
+    <div class="transport-kpi"><span>Líneas transportistas</span><strong id="transportKpiLines">0</strong></div>
+    <div class="transport-kpi"><span>ECO repetidos</span><strong id="transportKpiDuplicates">0</strong></div>
+  </div>
+  <section class="charts-grid transport-section">
+    <div class="chart-card transport-main">
+      <div class="chart-title"><span class="dot"></span>Alertas por transportista <button class="transport-top-btn" onclick="abrirTransportistas()" title="Ver top 30" type="button">Top 30</button></div>
+      <div class="chart-wrap"><canvas id="grafTransportistas"></canvas></div>
+    </div>
+    <div class="chart-card transport-side">
+      <div class="chart-title"><span class="dot"></span>Principales desviaciones de transporte</div>
+      <div class="chart-wrap"><canvas id="grafDesviacionesTransporte"></canvas></div>
+    </div>
+  </section>
+  <div class="transport-charts">
+    <div class="chart-card transport-area">
+      <div class="chart-title"><span class="dot"></span>Hallazgos por área de detección</div>
+      <div class="chart-wrap"><canvas id="grafTransporteArea"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title"><span class="dot"></span>ECO repetidos</div>
+      <div class="chart-wrap"><canvas id="grafTransporteDuplicados"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title"><span class="dot"></span>Tendencia mensual</div>
+      <div class="chart-wrap"><canvas id="grafTransporteTendencia"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title"><span class="dot"></span>Distribución por criticidad</div>
+      <div class="chart-wrap"><canvas id="grafTransporteCriticidad"></canvas></div>
+    </div>
+  </div>
+</section>
+
+<section class="qa-summary-pair">
 <div class="card semaforo-card">
 <div class="card-head">
 <div class="dot"></div>
@@ -5331,60 +5426,9 @@ html body main.wrap > .row-1 > .card:first-child .card-body .acciones-filtros{
 
 </div>
 </div>
-</section>
-<section class="transport-dashboard" id="transportDashboard">
-  <div class="transport-dashboard-topbar">
-    <h2 class="transport-section-heading">Dashboard de transporte</h2>
-    <div class="transport-topbar-actions">
-      <label class="transport-tipo-label" for="filtroTipoLineaTransporte">Tipo de línea</label>
-      <select id="filtroTipoLineaTransporte" class="transport-tipo-select" onchange="actualizarDashboardTransporte(datosFiltrados)">
-        <option value="TODOS" selected>TR1 + TR2</option>
-        <option value="TR1">Solo TR1</option>
-        <option value="TR2">Solo TR2</option>
-      </select>
-      <button type="button" class="transport-back-button" onclick="volverDashboardPrincipal()">← Volver al dashboard principal</button>
-    </div>
-  </div>
-  <div class="transport-kpis">
-    <div class="transport-kpi"><span>Hallazgos de transporte</span><strong id="transportKpiTotal">0</strong></div>
-    <div class="transport-kpi"><span>Áreas de detección</span><strong id="transportKpiAreas">0</strong></div>
-    <div class="transport-kpi"><span>Líneas transportistas</span><strong id="transportKpiLines">0</strong></div>
-    <div class="transport-kpi"><span>ECO repetidos</span><strong id="transportKpiDuplicates">0</strong></div>
-  </div>
-  <section class="charts-grid transport-section">
-    <div class="chart-card transport-main">
-      <div class="chart-title"><span class="dot"></span>Alertas por transportista <button class="transport-top-btn" onclick="abrirTransportistas()" title="Ver top 30" type="button">Top 30</button></div>
-      <div class="chart-wrap"><canvas id="grafTransportistas"></canvas></div>
-    </div>
-    <div class="chart-card transport-side">
-      <div class="chart-title"><span class="dot"></span>Principales desviaciones de transporte</div>
-      <div class="chart-wrap"><canvas id="grafDesviacionesTransporte"></canvas></div>
-    </div>
-  </section>
-  <div class="transport-charts">
-    <div class="chart-card transport-area">
-      <div class="chart-title"><span class="dot"></span>Hallazgos por área de detección</div>
-      <div class="chart-wrap"><canvas id="grafTransporteArea"></canvas></div>
-    </div>
-    <div class="chart-card">
-      <div class="chart-title"><span class="dot"></span>ECO repetidos</div>
-      <div class="chart-wrap"><canvas id="grafTransporteDuplicados"></canvas></div>
-    </div>
-    <div class="chart-card">
-      <div class="chart-title"><span class="dot"></span>Tendencia mensual</div>
-      <div class="chart-wrap"><canvas id="grafTransporteTendencia"></canvas></div>
-    </div>
-    <div class="chart-card">
-      <div class="chart-title"><span class="dot"></span>Distribución por criticidad</div>
-      <div class="chart-wrap"><canvas id="grafTransporteCriticidad"></canvas></div>
-    </div>
-  </div>
-</section>
-
-<div class="section-title">
-<div class="dot"></div>
-<h2>Indicadores principales</h2>
-</div>
+<div class="card qa-summary-kpis">
+<div class="card-head"><div class="dot"></div><h3>Indicadores principales</h3></div>
+<div class="card-body">
 <section class="kpi-grid">
 <div class="kpi">
 <div class="kpi-label">
@@ -5404,7 +5448,7 @@ html body main.wrap > .row-1 > .card:first-child .card-body .acciones-filtros{
 </div>
 <div class="kpi accent">
 <div class="kpi-label">
-        OBSERVADORES
+        Observadores
       </div>
 <div class="kpi-value" id="kPersonas">
         0
@@ -5439,6 +5483,9 @@ html body main.wrap > .row-1 > .card:first-child .card-body .acciones-filtros{
 <div class="kpi-sub" id="kIOSStatus">
         —
       </div>
+</div>
+</section>
+</div>
 </div>
 </section>
 
@@ -6058,72 +6105,47 @@ const selecciones = {
 
 
   async function obtenerTodosLosReportes(){
-
-    let todos = [];
-    let desde = 0;
     const bloque = 1000;
-
-
-    while(true){
-
-      const respuesta =
-        await supabaseClient
-          .from("Reportes")
-          .select("*")
-          .range(
-            desde,
-            desde + bloque - 1
-          );
-
-
-      const data =
-        respuesta.data;
-
-      const error =
-        respuesta.error;
-
-
-      if(error){
-
-        console.error(
-          "Error Supabase:",
-          error
-        );
-
-        throw error;
-
-      }
-
-
-      if(
-        !data ||
-        data.length === 0
-      ){
-
-        break;
-
-      }
-
-
-      todos.push(...data);
-
-
-      if(data.length < bloque){
-        break;
-      }
-
-
-      desde += bloque;
-
+    // Detectar la clave disponible sin asumir el esquema de producción.
+    const prueba = await supabaseClient.from("Reportes").select("*", {count:"exact"}).range(0,0);
+    if(prueba.error) throw prueba.error;
+    if(!prueba.data?.length) return [];
+    const clave = ["id", "ID"].find(k => prueba.data[0][k] != null);
+    const total = prueba.count;
+    const todos = [];
+    async function pagina(desde, limite=bloque){
+      let consulta = supabaseClient.from("Reportes").select("*");
+      if(clave) consulta = consulta.order(clave,{ascending:true});
+      const respuesta = await consulta.range(desde, desde + limite - 1);
+      if(respuesta.error) throw respuesta.error;
+      return respuesta.data || [];
     }
-
-
+    const primera = await pagina(0);
+    todos.push(...primera);
+    const paso = primera.length;
+    if(!paso) return todos;
+    if(clave && Number.isInteger(total)){
+      // Cuatro solicitudes simultáneas como máximo, conservando el orden.
+      for(let desde=paso; desde<total; desde+=paso*4){
+        const offsets = Array.from({length:4},(_,i)=>desde+i*paso).filter(n=>n<total);
+        const paginas = await Promise.all(offsets.map(n=>pagina(n,paso)));
+        paginas.forEach(p=>todos.push(...p));
+        toast("Cargando reportes: " + todos.length.toLocaleString("es-MX") + " / " + total.toLocaleString("es-MX"), "");
+      }
+      if(todos.length !== total || new Set(todos.map(r=>r[clave])).size !== total){
+        throw new Error("Los reportes cambiaron durante la consulta. Reintenta la carga.");
+      }
+    }else{
+      // Compatibilidad con tablas sin clave identificable o conteo disponible.
+      for(let desde=paso;;desde+=paso){
+        const datos=await pagina(desde,paso);
+        todos.push(...datos);
+        if(datos.length<paso) break;
+      }
+      if(Number.isInteger(total) && todos.length!==total) throw new Error("Conteo de reportes inconsistente. Reintenta la carga.");
+    }
     return todos;
-
   }
-
-
-  
 
 
   function valoresUnicos(campo){
@@ -6958,25 +6980,25 @@ inicializarMultiselects();
     document.getElementById(
       "kTotal"
     ).textContent =
-      total;
+      total.toLocaleString("es-MX");
 
 
     document.getElementById(
       "kCriticos"
     ).textContent =
-      conteo.critico;
+      conteo.critico.toLocaleString("es-MX");
 
 
     document.getElementById(
       "kPersonas"
     ).textContent =
-      personas;
+      personas.toLocaleString("es-MX");
 
 
     document.getElementById(
       "kAreas"
     ).textContent =
-      areas;
+      areas.toLocaleString("es-MX");
 
 
     document.getElementById(
@@ -7156,19 +7178,19 @@ inicializarMultiselects();
     document.getElementById(
       "semCritico"
     ).textContent =
-      conteo.critico;
+      conteo.critico.toLocaleString("es-MX");
 
 
     document.getElementById(
       "semMayor"
     ).textContent =
-      conteo.mayor;
+      conteo.mayor.toLocaleString("es-MX");
 
 
     document.getElementById(
       "semMenor"
     ).textContent =
-      conteo.menor;
+      conteo.menor.toLocaleString("es-MX");
 
   }
 
@@ -7396,7 +7418,7 @@ inicializarMultiselects();
                     ? "#F26306"
                     : "#A10A04",
 
-                "#EEEEEE"
+                "#46576a"
 
               ],
 
@@ -7414,11 +7436,11 @@ inicializarMultiselects();
 
             maintainAspectRatio:false,
 
-            cutout:"76%",
+            cutout:"78%",
 
             rotation:-90,
 
-            circumference:360,
+            circumference:180,
 
           plugins:{
 
@@ -10003,7 +10025,7 @@ function toggleHeatmap(){
     const count=document.getElementById("evidenciasCount");
     const btn=document.getElementById("btnEvidencias");
     const sub=document.getElementById("evidenciasSub");
-    if(count) count.textContent=totalFotos;
+    if(count) count.textContent=totalFotos.toLocaleString("es-MX");
     if(btn) btn.disabled=items.length===0;
     if(sub){
       sub.textContent=items.length
@@ -10138,6 +10160,7 @@ function toggleHeatmap(){
     const unifyColors={
       id:'qaUnifiedColors',
       beforeUpdate(chart){
+        if(chart.canvas && chart.canvas.id === "grafRiskScore") return;
         const type=chart.config.type;
         chart.data.datasets.forEach((ds,i)=>{
           const color=palette[i%palette.length];
@@ -10978,7 +11001,7 @@ body.qa-smo-homologated :is(.card-head,.panel-header,.panel-head,.list-head,.cha
   color:#FFFFFF!important;
 }
 body.qa-smo-homologated :is(.card,.chart-card,.kpi,.filters-card,.filter-card,.upload-card,.toolbar,.evidencias-card,.section-card,.panel,.metric-card,.table-container,.table-wrap,.table-responsive,.chart-container,.chart-panel,.graph-card,.grafica-card,.heatmap-card,.stat-card,.content-card,.dashboard-card,.criticidad-card,.contenedor,.chart-box,.table-card,.data-card,.visual-card,.kpi-card) :not(input):not(select):not(textarea):not(option):not(canvas):not(svg):not(path):not(button):not(button *):not(a):not(a *):not(.multi-select-box):not(.multi-select-box *):not(.multi-dropdown):not(.multi-dropdown *):not(.drop-zone):not(.drop-zone *):not(.suggestions):not(.suggestions *):not(.filter-pop):not(.filter-pop *):not(.status):not(.status *):not(.file-info):not(.file-info *):not(.file-button):not(.file-button *){
-  color:var(--qa-smo-text)!important;
+  color:var(--qa-smo-text);
 }
 body.qa-smo-homologated :is(.card,.chart-card,.kpi,.filters-card,.filter-card,.upload-card,.toolbar,.evidencias-card,.section-card,.panel,.metric-card,.table-container,.table-wrap,.table-responsive,.chart-container,.chart-panel,.graph-card,.grafica-card,.heatmap-card,.stat-card,.content-card,.dashboard-card,.criticidad-card,.contenedor,.chart-box,.table-card,.data-card,.visual-card,.kpi-card) :is(.muted,.text-muted,.subtitle,.description,.help-text,.kpi-note,.metric-note){
   color:var(--qa-smo-muted)!important;
@@ -11431,9 +11454,7 @@ main.wrap > .row-1 > .card:first-child .filtros-grid .multi-select-box{
 }
 </style>
 <style id="qa-heatmap-and-chart-contrast-v8">
-.chart-card *, .chart-container *, .chart-panel *, .graph-card *, .grafica-card *, .heatmap-card *{
-  color:#FFFFFF!important;
-}
+
 .chart-card svg text,.chart-container svg text,.chart-panel svg text,.graph-card svg text,.grafica-card svg text,.heatmap-card svg text{
   fill:#FFFFFF!important;
 }
@@ -11563,6 +11584,7 @@ main.wrap > .row-1 > .card:first-child .filtros-grid .multi-select-box{
       }
     }
   try{
+    Chart.defaults.animation=false;
     Chart.defaults.color='#EAF1FA';
     Chart.defaults.plugins=Chart.defaults.plugins||{
       }
@@ -11597,6 +11619,97 @@ main.wrap > .row-1 > .card:first-child .filtros-grid .multi-select-box{
 }
 )();
 <\/script>
+
+<style id="qa-visual-final-20261208">
+body.qa-smo-homologated :is(.chart-card,.chart-box,.heatmap-card,.card,.panel) :is(input,select,textarea,option),
+body.qa-smo-homologated :is(input,select,textarea,option){color:#172b40!important;background-color:#f8fafc!important;}
+body.qa-smo-homologated :is(.rank,.total-pill,.count-pill,.filter-count){background:#e2e8f0!important;color:#172b40!important;border:1px solid #a9bacb!important;text-shadow:none!important;}
+body.qa-smo-homologated :is(.heat-empty,.heat-level-0,.heat-0){background:#34465a!important;color:#eaf2fc!important;}
+body.qa-smo-homologated :is(.heat-level-1,.heat-level-2,.heat-level-3,.heat-1,.heat-2){color:#172b40!important;}
+body.qa-smo-homologated :is(.heat-level-4,.heat-level-5,.heat-3,.heat-4){color:#fff!important;}
+body.qa-smo-homologated :is(.heat-cell) :is(.heat-day,.heat-count,.heat-label){color:inherit!important;text-shadow:none!important;}
+body.qa-smo-homologated :is(.heatmap-expand,.heatmap-close,.heatmap-modal-close){background:#34465a!important;color:#fff!important;border:1px solid #8295a9!important;}
+body.qa-smo-homologated :is(.filters-card,.filter-card,.filters){padding:10px 14px!important;min-height:0!important;}
+body.qa-smo-homologated :is(.filters-grid,.filter-body){gap:10px!important;padding-block:8px!important;}
+body.qa-smo-homologated :is(.filter-actions,.acciones-filtros){gap:8px!important;margin-top:6px!important;padding-block:0!important;}
+body.qa-smo-homologated :is(.filters-card,.filter-card,.filters) :is(input,select,button){min-height:34px!important;padding-block:6px!important;}
+body.qa-smo-homologated :is(.chart-card,.chart-box,.heatmap-card){min-width:0;}
+body.qa-smo-homologated :is(.chart-title,.chart-header){margin-bottom:8px!important;}
+body.qa-smo-homologated :is(.chart-card,.chart-box) canvas{max-width:100%;}
+body.qa-smo-homologated .qa-dense-chart{overflow-y:auto!important;max-height:520px!important;}
+body.qa-smo-homologated .qa-dense-chart-inner{position:relative;width:100%;}
+</style>
+
+<style id="qa-alertas-compact-v2">
+html body.qa-smo-homologated main.wrap > section.row-1 {display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:10px!important;align-items:start!important;}
+html body.qa-smo-homologated main.wrap > section.row-1 > .card:first-child {padding:0!important;min-height:0!important;height:auto!important;overflow:visible!important;}
+html body.qa-smo-homologated main.wrap > section.row-1 > .card:first-child > .card-head {display:none!important;}
+html body.qa-smo-homologated main.wrap > section.row-1 > .card:first-child > .card-body {display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;gap:8px!important;align-items:end!important;padding:6px 10px!important;overflow:visible!important;min-height:0!important;}
+html body.qa-smo-homologated main.wrap > section.row-1 > .card:first-child .card-body .filtros-grid {grid-template-columns:repeat(6,minmax(0,1fr))!important;grid-template-rows:auto!important;gap:6px!important;}
+html body.qa-smo-homologated main.wrap > section.row-1 > .card:first-child .card-body .filtros-grid > .field {grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto 30px!important;gap:2px!important;}
+html body.qa-smo-homologated main.wrap > section.row-1 > .card:first-child .card-body .filtros-grid > .field > label {grid-column:1!important;grid-row:1!important;font-size:10px!important;font-weight:400!important;text-transform:none!important;}
+html body.qa-smo-homologated main.wrap > section.row-1 > .card:first-child .card-body .filtros-grid > .field > :is(input,.multi-select) {grid-column:1!important;grid-row:2!important;}
+html body.qa-smo-homologated main.wrap > section.row-1 > .card:first-child .card-body .filtros-grid :is(input,.multi-select-box) {height:30px!important;min-height:30px!important;max-height:30px!important;padding:0 7px!important;font-size:11px!important;font-weight:400!important;}
+html body.qa-smo-homologated main.wrap > section.row-1 > .card:first-child .card-body .acciones-filtros {margin:0!important;padding:0!important;gap:5px!important;flex-wrap:nowrap!important;}
+html body.qa-smo-homologated main.wrap > section.row-1 .acciones-filtros .btn {min-height:30px!important;height:30px!important;padding:0 9px!important;font-size:11px!important;font-weight:500!important;white-space:nowrap!important;}
+html body.qa-smo-homologated main.wrap .semaforo-card {min-height:0!important;height:auto!important;}
+html body.qa-smo-homologated main.wrap .semaforo-card .card-body {padding:8px 12px!important;}
+html body.qa-smo-homologated main.wrap .semaforo-horizontal {display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:10px!important;}
+html body.qa-smo-homologated main.wrap .semaforo-card .criticidad-card {min-height:100px!important;height:auto!important;padding:10px!important;box-shadow:none!important;}
+html body.qa-smo-homologated main.wrap .semaforo-card .criticidad-card.critico::before {background:#ef5350!important;}
+html body.qa-smo-homologated main.wrap .semaforo-card .criticidad-card.mayor::before {background:#fb923c!important;}
+html body.qa-smo-homologated main.wrap .semaforo-card .criticidad-card.menor::before {background:#f5d477!important;}
+html body.qa-smo-homologated main.wrap :is(h1,h2,h3,.chart-title,.evidencias-title,.criticidad-value,.kpi-value,.risk-score-inline-number) {font-weight:600!important;text-shadow:none!important;}
+html body.qa-smo-homologated main.wrap :is(.kpi-label,.criticidad-label,.risk-score-inline-title,.risk-score-inline-status,.kpi-sub,th,td,label) {font-weight:400!important;text-shadow:none!important;letter-spacing:normal!important;text-transform:none!important;}
+html body.qa-smo-homologated main.wrap .kpi-grid {grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:10px!important;}
+html body.qa-smo-homologated main.wrap .kpi {min-height:85px!important;padding:10px 12px!important;}
+html body.qa-smo-homologated main.wrap .kpi-value {font-size:clamp(17px,1.7vw,27px)!important;overflow-wrap:anywhere;}
+html body.qa-smo-homologated main.wrap .evidencias-count {background:#f5d477!important;color:#17283e!important;font-weight:600!important;text-shadow:none!important;}
+@media(max-width:1050px){html body.qa-smo-homologated main.wrap > section.row-1 > .card:first-child > .card-body {grid-template-columns:1fr!important;}html body.qa-smo-homologated main.wrap > section.row-1 > .card:first-child .card-body .filtros-grid {grid-template-columns:repeat(3,minmax(0,1fr))!important;}html body.qa-smo-homologated main.wrap .kpi-grid {grid-template-columns:repeat(3,minmax(0,1fr))!important;}}
+@media(max-width:600px){html body.qa-smo-homologated main.wrap > section.row-1 > .card:first-child .card-body .filtros-grid,html body.qa-smo-homologated main.wrap .semaforo-horizontal,html body.qa-smo-homologated main.wrap .kpi-grid {grid-template-columns:repeat(2,minmax(0,1fr))!important;}}
+</style>
+
+<style id="qa-alertas-summary-v3">
+html body main.wrap > .qa-summary-pair {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:10px;align-items:stretch;margin:10px 0 14px;min-width:0;}
+html body.modo-transporte main.wrap > .qa-summary-pair {display:none!important;}
+html body.qa-smo-homologated main.wrap .qa-summary-pair > .card {min-width:0;min-height:0!important;height:auto!important;margin:0!important;display:flex;flex-direction:column;}
+html body.qa-smo-homologated main.wrap .qa-summary-pair .card-head {padding:9px 12px!important;min-height:0!important;}
+html body.qa-smo-homologated main.wrap .qa-summary-pair .card-body {padding:8px 10px!important;flex:1;display:flex;min-width:0;}
+html body.qa-smo-homologated main.wrap .qa-summary-pair :is(.semaforo-horizontal,.kpi-grid) {display:grid!important;width:100%;grid-template-rows:repeat(2,minmax(82px,auto));gap:8px!important;align-items:stretch;}
+html body.qa-smo-homologated main.wrap .qa-summary-pair .semaforo-horizontal {grid-template-columns:repeat(2,minmax(0,1fr))!important;}
+html body.qa-smo-homologated main.wrap .qa-summary-pair .kpi-grid {grid-template-columns:repeat(3,minmax(0,1fr))!important;}
+html body.qa-smo-homologated main.wrap .qa-summary-pair :is(.criticidad-card,.kpi) {min-width:0;min-height:0!important;height:auto!important;padding:9px 10px!important;margin:0!important;}
+html body.qa-smo-homologated main.wrap .qa-summary-pair :is(.criticidad-label,.kpi-label) {font-size:12px!important;font-weight:400!important;line-height:1.25;}
+html body.qa-smo-homologated main.wrap .qa-summary-pair :is(.criticidad-value,.kpi-value) {font-size:clamp(19px,1.65vw,27px)!important;font-weight:600!important;line-height:1.15;font-variant-numeric:tabular-nums;}
+html body.qa-smo-homologated main.wrap .qa-summary-pair .kpi-sub {font-size:10px!important;line-height:1.25;}
+html body.qa-smo-homologated main.wrap .qa-summary-pair .risk-score-inline {flex-direction:row;gap:8px;flex-wrap:wrap;}
+html body.qa-smo-homologated main.wrap .qa-summary-pair .risk-score-inline-circle {width:58px!important;height:58px!important;}
+html body.qa-smo-homologated main.wrap .qa-summary-pair .risk-score-inline-circle canvas {width:58px!important;height:58px!important;}
+@media(max-width:900px){html body main.wrap > .qa-summary-pair {grid-template-columns:minmax(0,1fr);}}
+@media(max-width:520px){html body.qa-smo-homologated main.wrap .qa-summary-pair .kpi-grid {grid-template-columns:repeat(2,minmax(0,1fr))!important;}}
+</style>
+<style id="qa-alertas-v4">
+html body #evidenciasCount {background:#f5d477!important;color:#17283e!important;-webkit-text-fill-color:#17283e!important;font-size:12px!important;font-weight:600!important;text-shadow:none!important;height:auto!important;padding:4px 9px!important;}
+html body.qa-smo-homologated main.wrap .qa-summary-pair .risk-score-inline {display:flex!important;flex-direction:column!important;gap:2px!important;align-items:center!important;justify-content:center!important;flex-wrap:nowrap!important;}
+html body.qa-smo-homologated main.wrap .qa-summary-pair .risk-score-inline-circle {width:112px!important;height:58px!important;}
+html body.qa-smo-homologated main.wrap .qa-summary-pair .risk-score-inline-circle canvas {width:112px!important;height:58px!important;}
+html body #riskScoreNumero {font-size:21px!important;font-weight:600!important;color:#fff!important;text-shadow:none!important;}
+html body .risk-score-inline-center {justify-content:flex-end!important;padding-bottom:1px!important;}
+html body .risk-score-inline-info {display:flex!important;align-items:center!important;justify-content:center!important;gap:6px!important;flex-wrap:wrap!important;}
+html body .risk-score-inline-title {font-size:11px!important;color:#e2e8f0!important;font-weight:500!important;}
+html body #riskScoreStatus {font-size:11px!important;font-weight:500!important;margin:0!important;padding:3px 7px!important;text-shadow:none!important;}
+html body #riskScoreStatus.risk-score-atencion {background:#f5d477!important;color:#17283e!important;}
+html body #riskScoreStatus.risk-score-excelente {background:#176534!important;color:#fff!important;}
+html body #riskScoreStatus.risk-score-riesgo {background:#8f1717!important;color:#fff!important;}
+html body.qa-smo-homologated .heat-cell.heat-0 {background:#34465a!important;color:#fff!important;}
+html body.qa-smo-homologated .heat-cell.heat-1 {background:#fff0b3!important;color:#17283e!important;}
+html body.qa-smo-homologated .heat-cell.heat-2 {background:#ffbf69!important;color:#17283e!important;}
+html body.qa-smo-homologated .heat-cell.heat-3 {background:#a94708!important;color:#fff!important;}
+html body.qa-smo-homologated .heat-cell.heat-4 {background:#a10a04!important;color:#fff!important;}
+html body.qa-smo-homologated .heat-cell {text-shadow:none!important;}
+html body.qa-smo-homologated main.wrap .qa-summary-pair .kpi-sub {font-size:11px!important;}
+html body.qa-smo-homologated .evidencias-sub {font-size:12px!important;color:#e2e8f0!important;}
+</style>
 </body>
 </html>
 `);

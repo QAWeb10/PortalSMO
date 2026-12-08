@@ -3525,9 +3525,7 @@ header.qa-unified-header,header.appbar.qa-unified-header,#mainHeader.qa-unified-
   -webkit-backdrop-filter:blur(13px)!important;
   color:var(--smo-dash-ink)!important
 }
-.chart-card *, .chart-container *, .chart-panel *, .graph-card *, .grafica-card *, .heatmap-card *{
-  color:var(--smo-dash-ink)!important
-}
+
 .chart-card .chart-title,.chart-card .chart-title h3,.chart-card h3,.chart-card h4,.chart-card .title,
 .chart-container h3,.chart-panel h3,.graph-card h3,.grafica-card h3,.heatmap-card h3{
  color:#FFFFFF!important;
@@ -3637,7 +3635,7 @@ header.qa-unified-header,header.appbar.qa-unified-header,#mainHeader.qa-unified-
 </section>
 <section class="panel">
 <div class="panel-head"><div><div class="panel-title">Scorecard de calidad · captura en tiempo real</div><div class="panel-desc">Edita nombres, unidades, objetivo, responsable y valores directamente en la tabla.</div></div>
-<div id="ddsSaveIndicator" role="status" aria-live="polite" style="font-size:12px;font-weight:600;padding:6px 10px;border-radius:6px;background:#f1f5f9;color:#475569;align-self:center">Conectando…</div><div class="panel-tools"><div class="date-nav"><button class="btn-outline" id="prevDays" title="Ver los 14 días anteriores">← Anteriores</button><span class="range-label" id="rangeLabel">—</span><button class="btn-outline" id="nextDays" title="Ver los siguientes 14 días">Siguientes →</button><select class="field" id="jumpDate" aria-label="Ir directamente a una fecha" title="Ir directamente a una fecha"><option value="">Ir a fecha…</option></select><button class="btn-outline" id="todayBtn">Hoy</button></div><button id="addMetricDaily">＋ Métrica diaria</button><button class="btn-yellow" id="addDayTop">＋ Agregar día</button><button class="btn-danger" id="removeDayTop">− Eliminar día</button><button class="btn-light" id="exportBtn">⇩ Exportar CSV</button><button id="addMetricWeekly">＋ Métrica semanal</button></div></div>
+<div id="ddsSaveIndicator" role="status" aria-live="polite" style="font-size:12px;font-weight:600;padding:6px 10px;border-radius:6px;background:#f1f5f9;color:#475569;align-self:center">Conectando…</div><div class="panel-tools"><div class="date-nav"><button class="btn-outline" id="prevDays" title="Ver los 14 días anteriores">← Anteriores</button><span class="range-label" id="rangeLabel">—</span><button class="btn-outline" id="nextDays" title="Ver los siguientes 14 días">Siguientes →</button><select class="field" id="jumpDate" aria-label="Ir directamente a una fecha" title="Ir directamente a una fecha"><option value="">Ir a fecha…</option></select><button class="btn-outline" id="todayBtn">Hoy</button></div><button id="addMetricDaily">＋ Métrica diaria</button><button id="addMetricWeekly">＋ Métrica semanal</button><button class="btn-yellow" id="addDayTop">＋ Agregar día</button><button class="btn-danger" id="removeDayTop">− Eliminar día</button><button class="btn-light" id="exportBtn" title="Exportar datos en formato CSV"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg><span>Exportar CSV</span></button></div></div>
 <div class="table-wrap" id="tableWrap"><table class="scorecard" id="scorecard"></table></div>
 <div class="footer-note">La vista muestra 14 días por vez para facilitar la captura en móvil. Usa “Siguientes” o “Anteriores” para cambiar el periodo; el historial completo se conserva.</div>
 </section>
@@ -3734,7 +3732,7 @@ function renderTable(){
   if(!group.length)continue;
   h+=\`<tr class="section-row"><td class="section-label-frozen" colspan="4">\${section==='daily'?'Daily Metrics':'Weekly Metrics'} <button type="button" class="section-action" onclick="addMetric('\${section}')">＋ Añadir línea</button></td>\${shown.map(()=>'<td class="section-date-spacer"></td>').join('')}</tr>\`;
   for(const m of group){
-   h+=\`<tr data-id="\${esc(m.id)}"><td class="metric-name-cell"><div class="metric-edit-wrap"><input class="meta-input metric-name" aria-label="Nombre de métrica" data-field="name" value="\${esc(m.name)}"><button type="button" class="metric-action-btn metric-duplicate-btn" title="Duplicar métrica" aria-label="Duplicar métrica" onclick="duplicateMetric('\${esc(m.id)}')">⧉</button><button type="button" class="metric-action-btn metric-delete-btn" title="Eliminar métrica" aria-label="Eliminar métrica" onclick="deleteMetric('\${esc(m.id)}')">×</button></div></td><td><input class="meta-input unit-input" aria-label="Unidad" data-field="units" value="\${esc(m.units)}"></td><td><input class="meta-input" aria-label="Objetivo" data-field="target" value="\${esc(m.target)}"></td><td><input class="meta-input" aria-label="Responsable" data-field="owner" value="\${esc(m.owner)}"></td>\`;
+   h+=\`<tr data-id="\${esc(m.id)}"><td class="metric-name-cell"><div class="metric-edit-wrap"><input class="meta-input metric-name" aria-label="Nombre de métrica" data-field="name" value="\${esc(m.name)}"><button type="button" class="metric-action-btn metric-duplicate-btn" title="Duplicar métrica" aria-label="Duplicar métrica" onclick="duplicateMetric('\${esc(m.id)}')"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button><button type="button" class="metric-action-btn metric-delete-btn" title="Eliminar métrica" aria-label="Eliminar métrica" onclick="deleteMetric('\${esc(m.id)}')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5"/></svg></button></div></td><td><input class="meta-input unit-input" aria-label="Unidad" data-field="units" value="\${esc(m.units)}"></td><td><input class="meta-input" aria-label="Objetivo" data-field="target" value="\${esc(m.target)}"></td><td><input class="meta-input" aria-label="Responsable" data-field="owner" value="\${esc(m.owner)}"></td>\`;
    for(const d of shown){const v=m.values?.[d]??'';h+=\`<td class="metric-cell \${v===''?'cell-empty':''} \${d===isoToday()?'today-column':''}" data-date="\${d}"><input class="cell-input" aria-label="\${esc(m.name)} \${d}" data-date="\${d}" value="\${esc(v)}" placeholder="—"></td>\`;}
    h+='</tr>';
   }
@@ -5264,8 +5262,135 @@ body.qa-smo-homologated #jumpDate,
 #scorecard td.editing-column input.cell-input:focus{
   outline:3px solid rgba(39,131,199,.32)!important;outline-offset:1px!important;
 }
-/* Resaltado persistente del día actual. Se fuerza por encima de estilos heredados y de celdas vacías. */
+/* Resaltado persistente del día actual. */
+</style>
+
+<style id="qa-visual-final-20261208">
+body.qa-smo-homologated :is(.chart-card,.chart-box,.heatmap-card,.card,.panel) :is(input,select,textarea,option),
+body.qa-smo-homologated :is(input,select,textarea,option){color:#172b40!important;background-color:#f8fafc!important;}
+body.qa-smo-homologated :is(.rank,.total-pill,.count-pill,.filter-count){background:#e2e8f0!important;color:#172b40!important;border:1px solid #a9bacb!important;text-shadow:none!important;}
+body.qa-smo-homologated :is(.heat-empty,.heat-level-0,.heat-0){background:#34465a!important;color:#eaf2fc!important;}
+body.qa-smo-homologated :is(.heat-level-1,.heat-level-2,.heat-level-3,.heat-1,.heat-2){color:#172b40!important;}
+body.qa-smo-homologated :is(.heat-level-4,.heat-level-5,.heat-3,.heat-4){color:#fff!important;}
+body.qa-smo-homologated :is(.heat-cell) :is(.heat-day,.heat-count,.heat-label){color:inherit!important;text-shadow:none!important;}
+body.qa-smo-homologated :is(.heatmap-expand,.heatmap-close,.heatmap-modal-close){background:#34465a!important;color:#fff!important;border:1px solid #8295a9!important;}
+body.qa-smo-homologated :is(.filters-card,.filter-card,.filters){padding:10px 14px!important;min-height:0!important;}
+body.qa-smo-homologated :is(.filters-grid,.filter-body){gap:10px!important;padding-block:8px!important;}
+body.qa-smo-homologated :is(.filter-actions,.acciones-filtros){gap:8px!important;margin-top:6px!important;padding-block:0!important;}
+body.qa-smo-homologated :is(.filters-card,.filter-card,.filters) :is(input,select,button){min-height:34px!important;padding-block:6px!important;}
+body.qa-smo-homologated :is(.chart-card,.chart-box,.heatmap-card){min-width:0;}
+body.qa-smo-homologated :is(.chart-title,.chart-header){margin-bottom:8px!important;}
+body.qa-smo-homologated :is(.chart-card,.chart-box) canvas{max-width:100%;}
+body.qa-smo-homologated .qa-dense-chart{overflow-y:auto!important;max-height:520px!important;}
+body.qa-smo-homologated .qa-dense-chart-inner{position:relative;width:100%;}
+</style>
+<style id="dds-compact-dark-v2">
+body.qa-smo-homologated main{padding:16px!important;box-sizing:border-box!important}
+body.qa-smo-homologated main .kpis{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:12px!important;margin-bottom:16px!important;background:transparent!important;border:0!important}
+body.qa-smo-homologated main .kpi{background:#203448!important;border:1px solid #52677b!important;border-radius:12px!important;padding:12px 16px!important;min-height:0!important;box-shadow:none!important}
+body.qa-smo-homologated main .kpi-label{font-size:12px!important;font-weight:500!important;text-transform:none!important;color:#dce7f1!important}
+body.qa-smo-homologated main .kpi-value{font-size:26px!important;font-weight:600!important;color:#fff!important}
+body.qa-smo-homologated main .kpi:last-child .kpi-value{color:#ffb1ac!important}
+body.qa-smo-homologated main .kpi-note{font-size:11px!important;font-weight:400!important;color:#c3d1df!important}
+body.qa-smo-homologated main .panel{border-radius:14px!important;overflow:hidden!important;border:1px solid #52677b!important;background:#203448!important}
+body.qa-smo-homologated main .panel-head{padding:14px!important;background:#203448!important;gap:10px!important}
+body.qa-smo-homologated main .panel-title{font-size:17px!important;font-weight:600!important;text-transform:none!important}
+body.qa-smo-homologated main .panel-desc{display:none!important}
+body.qa-smo-homologated main .panel-tools{gap:7px!important;flex-wrap:wrap!important}
+body.qa-smo-homologated main .panel-tools button,body.qa-smo-homologated main #jumpDate{min-height:32px!important;padding:5px 10px!important;font-size:12px!important;font-weight:500!important;background:#30475d!important;color:#fff!important;border:1px solid #61758a!important;border-radius:7px!important;text-transform:none!important}
+body.qa-smo-homologated main #removeDayTop{background:#50333e!important;color:#ffd0ce!important}
+body.qa-smo-homologated #tableWrap{height:70vh!important;max-height:none!important;background:#f5f7fa!important}
+body.qa-smo-homologated #scorecard :is(th,td){height:39px!important;min-height:39px!important;padding:4px 6px!important;border-color:#dce3eb!important;background:#fff!important;color:#24384c!important;font-weight:400!important;text-shadow:none!important}
+body.qa-smo-homologated #scorecard tbody tr:nth-child(even) td{background:#f3f6fa!important}
+body.qa-smo-homologated #scorecard thead th{background:#29445e!important;color:#fff!important;height:44px!important;font-weight:500!important}
+body.qa-smo-homologated #scorecard thead th :is(.th-label,small){color:#fff!important;font-weight:500!important}
+body.qa-smo-homologated #scorecard tbody input{height:29px!important;min-height:0!important;padding:3px 5px!important;border:1px solid transparent!important;border-radius:5px!important;background:transparent!important;color:#24384c!important;-webkit-text-fill-color:#24384c!important;font-size:12px!important;font-weight:400!important;box-shadow:none!important}
+body.qa-smo-homologated #scorecard tbody input::placeholder{color:#64748b!important;-webkit-text-fill-color:#64748b!important}
+body.qa-smo-homologated #scorecard tbody input:hover{background:#fff!important;border-color:#a7b9cb!important}
+body.qa-smo-homologated #scorecard tbody input:focus{background:#fff!important;outline:2px solid #367fb5!important;color:#17365e!important;-webkit-text-fill-color:#17365e!important}
+body.qa-smo-homologated #scorecard .section-row td{background:#dce8f3!important;color:#23415c!important;font-weight:600!important;text-transform:none!important}
+body.qa-smo-homologated #scorecard .section-row td.section-date-spacer{position:static!important}
+body.qa-smo-homologated #scorecard .section-action,body.qa-smo-homologated #scorecard .metric-action-btn{background:#e8eff6!important;color:#34516d!important;border:1px solid #c3d2e1!important;border-radius:5px!important;font-weight:500!important}
+body.qa-smo-homologated #scorecard .metric-delete-btn{color:#a52d3d!important;background:#fbecef!important}
+body.qa-smo-homologated #scorecard :is(th,td).today-column{background:#fff1ce!important;color:#624719!important;border-inline-color:#d6b56e!important}
+body.qa-smo-homologated #scorecard thead th.today-column{background:#a67b35!important;color:#fff!important}
+body.qa-smo-homologated #scorecard :is(th,td).editing-column{background:#dbeeff!important;color:#17365e!important;box-shadow:inset 0 0 0 1px #79a9ce!important}
+body.qa-smo-homologated #scorecard thead th.editing-column{background:#367fb5!important;color:#fff!important}
+body.qa-smo-homologated #scorecard .th-filter{background:transparent!important;color:#fff!important;border-color:#8296a9!important}
+body.qa-smo-homologated #scorecard td.metric-cell,body.qa-smo-homologated #scorecard th.date-head,body.qa-smo-homologated #scorecard .section-row td.section-date-spacer{width:92px!important;min-width:92px!important;max-width:92px!important}
+body.qa-smo-homologated main .footer-note{color:#dce7f1!important;font-weight:400!important;padding:8px 12px!important}
+@media(max-width:700px){body.qa-smo-homologated main{padding:6px!important}body.qa-smo-homologated main .kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+</style>
+
+<style id="dds-v4-final">
+html body.qa-smo-homologated #scorecard tbody tr[data-id] td:nth-child(n){background:#ffffff!important;color:#24384c!important;border-color:#dce5ed!important;opacity:1!important}
+html body.qa-smo-homologated #scorecard tbody tr[data-id]:nth-child(even) td:nth-child(n){background:#f1f5f9!important}
+html body.qa-smo-homologated #scorecard tbody tr[data-id]:hover td:nth-child(n){background:#e8f1f8!important}
+html body.qa-smo-homologated #scorecard thead tr th:nth-child(n){background:#233d55!important;color:#fff!important;border-color:#41596d!important;opacity:1!important}
+html body.qa-smo-homologated #scorecard tbody tr.section-row td:nth-child(n){background:#dce7f0!important;color:#263f55!important;border-color:#c9d8e5!important}
+html body.qa-smo-homologated #scorecard tbody tr[data-id] td.today-column:nth-child(n){background:#e4eef9!important;border-inline-color:#9db8d2!important}
+html body.qa-smo-homologated #scorecard thead tr th.today-column:nth-child(n){background:#34658b!important}
+html body.qa-smo-homologated #scorecard tbody tr[data-id] td.editing-column:nth-child(n){background:#d0e5f7!important}
+html body.qa-smo-homologated #scorecard tbody tr[data-id] td input{color:#24384c!important;-webkit-text-fill-color:#24384c!important;background:transparent!important;opacity:1!important;font-weight:400!important}
+html body.qa-smo-homologated #scorecard tbody tr[data-id] td input:focus{background:#fff!important;outline:2px solid #3978a7!important}
+html body.qa-smo-homologated #scorecard .metric-action-btn{background:transparent!important;border:0!important;color:#50677d!important;box-shadow:none!important;min-width:22px!important;width:22px!important;flex-basis:22px!important}
+html body.qa-smo-homologated #scorecard .metric-action-btn svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+html body.qa-smo-homologated #scorecard .metric-delete-btn{color:#a34b53!important}
+html body.qa-smo-homologated #scorecard .metric-action-btn:hover{background:#dce7f0!important}
+html body.qa-smo-homologated #scorecard .th-filter{border:0!important;background:transparent!important;color:#e3edf5!important;box-shadow:none!important}
+html body.qa-smo-homologated #scorecard .th-filter.active{background:#547d9e!important}
+html body.qa-smo-homologated main .panel-tools button,html body.qa-smo-homologated main #jumpDate{background:#263e53!important;color:#edf4fa!important;-webkit-text-fill-color:#edf4fa!important;border:1px solid #536b80!important;font-weight:500!important;border-radius:6px!important;box-shadow:none!important}
+html body.qa-smo-homologated main .panel-tools :is(#addMetricDaily,#addMetricWeekly){background:#356486!important;border-color:#6188a5!important}
+html body.qa-smo-homologated main .panel-tools #removeDayTop{background:transparent!important;color:#f2b4b5!important;-webkit-text-fill-color:#f2b4b5!important;border-color:#95636b!important}
+html body.qa-smo-homologated main .panel-tools button:hover:not(:disabled){filter:brightness(1.2)}
+html body.qa-smo-homologated main .kpi{border-left:1px solid #52677b!important;background:#203448!important}
+html body.qa-smo-homologated main .kpi:before{display:none!important}
+html body.qa-smo-homologated #tableWrap{background:#fff!important}
+</style>
+
+
+<style id="dds-v5-final">
+html body.qa-smo-homologated #scorecard tbody tr[data-id] td:nth-child(n){background:#dce5ec!important;color:#23394b!important;border-color:#bdccd8!important}
+html body.qa-smo-homologated #scorecard tbody tr[data-id]:nth-child(even) td:nth-child(n){background:#cddae4!important}
+html body.qa-smo-homologated #scorecard tbody tr[data-id]:hover td:nth-child(n){background:#c0d4e2!important}
+html body.qa-smo-homologated #scorecard tbody tr.section-row td:nth-child(n){background:#9fb6c8!important;color:#142f44!important;border-color:#8fa8bb!important}
+html body.qa-smo-homologated #scorecard tbody tr[data-id] td.today-column:nth-child(n){background:#b8d2df!important;border-inline-color:#82a9bd!important}
+html body.qa-smo-homologated #scorecard tbody tr[data-id] td.editing-column:nth-child(n){background:#b5cfdf!important;box-shadow:none!important}
+html body.qa-smo-homologated #scorecard td.editing-column input.cell-input:not(:focus){background:transparent!important;border-color:transparent!important;outline:none!important;box-shadow:none!important}
+html body.qa-smo-homologated #scorecard tbody tr[data-id] td input:focus{background:#e8f1f5!important;outline:2px solid #3978a7!important}
+html body.qa-smo-homologated #scorecard .metric-action-btn{background:#b6cad9!important;border:1px solid #8ca8bc!important;color:#254b65!important;border-radius:5px!important;width:26px!important;min-width:26px!important;flex-basis:26px!important;height:26px!important}
+html body.qa-smo-homologated #scorecard .metric-action-btn svg{width:16px;height:16px;stroke-width:1.8}
+html body.qa-smo-homologated #scorecard .metric-delete-btn{background:#e3c6ca!important;color:#81343e!important;border-color:#c69ca4!important}
+html body.qa-smo-homologated #scorecard .th-filter{background:#36556d!important;border:1px solid #7793a8!important;color:#fff!important;border-radius:5px!important}
+html body.qa-smo-homologated main .panel-tools button,html body.qa-smo-homologated main #jumpDate{background:#38556c!important;color:#f4f7fa!important;-webkit-text-fill-color:#f4f7fa!important;border:1px solid #7892a6!important;border-radius:7px!important;min-height:36px!important;padding:6px 12px!important;font-weight:600!important}
+html body.qa-smo-homologated main .panel-tools :is(#addMetricDaily,#addMetricWeekly,#addDayTop){background:#b9d5df!important;color:#16394b!important;-webkit-text-fill-color:#16394b!important;border-color:#b9d5df!important}
+html body.qa-smo-homologated main .panel-tools #removeDayTop{background:#733f49!important;color:#fff0f1!important;-webkit-text-fill-color:#fff0f1!important;border-color:#b37c85!important}
+html body.qa-smo-homologated main .panel-tools #exportBtn{background:#32685f!important;border-color:#75a99d!important}
+html body.qa-smo-homologated #scorecard .section-action{background:#365b73!important;color:#fff!important;border:1px solid #64849b!important;font-weight:600!important}
+html body.qa-smo-homologated #tableWrap{background:#cddae4!important}
+</style>
+<style id="dds-v6-toolbar">
+html body.qa-smo-homologated main .panel-head{display:flex!important;align-items:center!important;padding:10px 14px!important;gap:9px!important;background:#203448!important}
+html body.qa-smo-homologated main .panel-title{font-size:15px!important;font-weight:600!important;letter-spacing:0!important}
+html body.qa-smo-homologated main .panel-tools{width:100%!important;display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:6px!important;flex-wrap:wrap!important}
+html body.qa-smo-homologated main .panel-tools .date-nav{display:flex!important;gap:5px!important;align-items:center!important;padding:4px 8px 4px 0!important;margin-right:5px!important;border-right:1px solid #53697b!important;flex-wrap:wrap!important}
+html body.qa-smo-homologated main .panel-tools .range-label{min-width:0!important;padding:0 5px!important;font-size:12px!important;font-weight:500!important;color:#e1ebf3!important;white-space:nowrap!important}
+html body.qa-smo-homologated main .panel-tools button,html body.qa-smo-homologated main .panel-tools #jumpDate{min-height:32px!important;padding:5px 10px!important;font-size:12px!important;font-weight:500!important;border-radius:6px!important;white-space:nowrap!important;box-shadow:none!important;background:#30495e!important;color:#f4f7fa!important;-webkit-text-fill-color:#f4f7fa!important;border:1px solid #6b8599!important}
+html body.qa-smo-homologated main .panel-tools #jumpDate{width:126px!important;max-width:126px!important}
+html body.qa-smo-homologated main .panel-tools :is(#addMetricDaily,#addMetricWeekly){background:#426e8d!important;border-color:#84a9c2!important;color:#fff!important;-webkit-text-fill-color:#fff!important}
+html body.qa-smo-homologated main .panel-tools #addDayTop{background:#30495e!important;border-color:#84a9c2!important;color:#e5f1fa!important;-webkit-text-fill-color:#e5f1fa!important}
+html body.qa-smo-homologated main .panel-tools #removeDayTop{background:#3c303d!important;border-color:#a8737e!important;color:#ffd3d7!important;-webkit-text-fill-color:#ffd3d7!important}
+html body.qa-smo-homologated main .panel-tools #exportBtn{display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:7px!important;background:#d0e4e8!important;color:#173d48!important;-webkit-text-fill-color:#173d48!important;border-color:#d0e4e8!important;margin-left:auto!important;padding-inline:12px!important;font-weight:600!important}
+html body.qa-smo-homologated main .panel-tools #exportBtn svg{flex:none;stroke:currentColor!important}
+html body.qa-smo-homologated main .panel-tools #exportBtn:hover:not(:disabled){background:#e0eef0!important;filter:none!important}
+html body.qa-smo-homologated main #ddsSaveIndicator{font-size:11px!important;font-weight:500!important;padding:4px 8px!important;border-radius:5px!important}
+html body.qa-smo-homologated main .panel-tools button:focus-visible,html body.qa-smo-homologated main .panel-tools select:focus-visible{outline:2px solid #a6d6f5!important;outline-offset:2px!important}
+@media(max-width:800px){html body.qa-smo-homologated main .panel-tools .date-nav{width:100%!important;border-right:0!important}html body.qa-smo-homologated main .panel-tools #exportBtn{margin-left:0!important}}
+</style>
+
 `);
 </script>
+
+
 </body>
 </html>
