@@ -98,7 +98,7 @@ function watch(){
     );
     }
 const roles = Object.freeze({
-  "ANGEL MORENO": "CALIDAD",
+  "ITZEL MENDOZA": "CALIDAD",
   "ANTONIO BADILLO": "CALIDAD",
   "ARIADNA ROSAS": "CALIDAD",
   "CARLOS CRUZ": "CALIDAD",
