@@ -4408,7 +4408,7 @@ th,td{
 .photo-thumb img{
   width:100%;
   height:100%;
-  object-fit:cover
+  object-fit:contain
 }
 .photo-thumb button{
   position:absolute;
@@ -7110,9 +7110,9 @@ const SUPABASE_URL="https://wpitemofrqzjcsetmmim.supabase.co";
 const SUPABASE_KEY="sb_publishable_lHlAJ8Q2lThBAd9oDy69cw_QkSTlJLu";
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 const TABLE="auditorias_embarques", REQ_TABLE="requisitos_omp_embarques", CATALOGO_TABLE="catalogo_requerimientos_opl19", BUCKET="auditorias-embarques", PROGRAMACION_TABLE="programacion_embarques_archivos", PROGRAMACION_BUCKET="auditorias-embarques-programacion";
-const CHECK_UNIDAD=["Limpieza del piso", "Limpieza de paredes y techo", "Condiciones del piso", "Pared lateral izquierda", "Pared lateral derecha", "Pared frontal", "Condiciones del techo", "Humedad y filtraciones", "Olores extraños", "Presencia de plagas", "Objetos ajenos", "Elementos punzocortantes", "Reparaciones y parches", "Dispositivos de sujeción", "Piso tipo T en unidad refrigerada"];
+const CHECK_UNIDAD=["Dimensiones de la unidad", "Limpieza del piso", "Limpieza de paredes y techo", "Condiciones del piso", "Pared lateral izquierda", "Pared lateral derecha", "Pared frontal", "Condiciones del techo", "Humedad y filtraciones", "Olores extraños", "Presencia de plagas", "Objetos ajenos", "Elementos punzocortantes", "Reparaciones y parches", "Dispositivos de sujeción", "Piso tipo T en unidad refrigerada"];
 const CHECK_EMBARQUE=["Integridad de cajas", "Condiciones del empaque", "Limpieza del producto", "Integridad de tarimas", "Acomodo de cajas", "Cajas sobresalientes", "Altura de estiba", "Tipo de estiba", "Emplayado", "Estabilidad de carga", "Identificación de tarima (LPN)", "Mezcla de productos", "Condiciones por familia", "Daños durante la carga"];
-const CHECK_PREGUNTAS={"unidad": {"Limpieza del piso": "¿El piso se encuentra limpio, libre de basura, polvo excesivo y residuos de cargas anteriores?", "Limpieza de paredes y techo": "¿Las paredes y el techo están libres de suciedad, manchas y residuos que puedan contaminar el producto?", "Condiciones del piso": "¿El piso está libre de agujeros, fracturas, tablas levantadas o zonas deterioradas?", "Pared lateral izquierda": "¿La pared izquierda está libre de perforaciones, deformaciones o desprendimientos?", "Pared lateral derecha": "¿La pared derecha está libre de perforaciones, deformaciones o desprendimientos?", "Pared frontal": "¿La pared frontal está libre de perforaciones, golpes profundos o daños visibles?", "Condiciones del techo": "¿El techo está libre de perforaciones, grietas, desprendimientos o daños visibles?", "Humedad y filtraciones": "¿El interior está libre de agua, humedad, condensación o señales visibles de filtraciones?", "Olores extraños": "¿El interior está libre de olores a químicos, combustible, humedad u otros olores que puedan contaminar la mercancía?", "Presencia de plagas": "¿El interior está libre de insectos, roedores, excrementos, nidos o rastros de plagas?", "Objetos ajenos": "¿La unidad está libre de herramientas, materiales abandonados, mercancía ajena u objetos extraños?", "Elementos punzocortantes": "¿El piso, paredes y techo están libres de clavos, tornillos, láminas o bordes filosos expuestos?", "Reparaciones y parches": "¿El interior está libre de reparaciones improvisadas, parches sueltos o materiales desprendidos?", "Dispositivos de sujeción": "¿La unidad cuenta con rieles, anclajes o puntos de sujeción completos y sin daños visibles, cuando aplique?", "Piso tipo T en unidad refrigerada": "¿En caso de ser una unidad refrigerada con piso tipo T, los canales se encuentran limpios, libres de obstrucciones, residuos, deformaciones o daños visibles?"}, "embarque": {"Integridad de cajas": "¿Las cajas están libres de golpes, roturas, perforaciones, aplastamientos o deformaciones visibles?", "Condiciones del empaque": "¿Las cajas se encuentran correctamente cerradas, sin solapas abiertas, cinta desprendida o daños en el sellado?", "Limpieza del producto": "¿Las cajas están libres de polvo excesivo, suciedad, manchas, humedad o sustancias extrañas?", "Integridad de tarimas": "¿Las tarimas están libres de tablas rotas, clavos expuestos, deformaciones o daños que comprometan la estabilidad de la carga?", "Acomodo de cajas": "¿Las cajas están correctamente acomodadas, sin inclinaciones, espacios inestables o riesgo de caída?", "Cajas sobresalientes": "¿Las cajas se encuentran dentro de las dimensiones de la tarima, sin sobresalir de sus bordes?", "Altura de estiba": "¿La altura de la tarima cumple con el límite establecido para el cliente o tipo de embarque?", "Tipo de estiba": "¿La estiba sencilla o doble corresponde a lo permitido para el producto y los requerimientos del cliente?", "Emplayado": "¿La tarima cuenta con emplayado suficiente, correctamente aplicado y sin desprendimientos que comprometan la estabilidad?", "Estabilidad de carga": "¿La carga se encuentra firme, sin movimiento excesivo, inclinaciones o riesgo de colapso?", "Identificación de tarima (LPN)": "¿La tarima cuenta con su etiqueta LPN legible, completa y correctamente colocada?", "Mezcla de productos": "¿La combinación de productos o familias en la tarima cumple con las reglas permitidas para el embarque?", "Condiciones por familia": "¿El producto cumple con las condiciones específicas de manejo, protección y estiba correspondientes a su familia?", "Daños durante la carga": "¿El producto permanece libre de daños ocasionados durante su manipulación y carga en la unidad?"}};
+const CHECK_PREGUNTAS={"unidad": {"Dimensiones de la unidad": "¿Las dimensiones y la capacidad de la unidad son adecuadas para el embarque programado?", "Limpieza del piso": "¿El piso se encuentra limpio, libre de basura, polvo excesivo y residuos de cargas anteriores?", "Limpieza de paredes y techo": "¿Las paredes y el techo están libres de suciedad, manchas y residuos que puedan contaminar el producto?", "Condiciones del piso": "¿El piso está libre de agujeros, fracturas, tablas levantadas o zonas deterioradas?", "Pared lateral izquierda": "¿La pared izquierda está libre de perforaciones, deformaciones o desprendimientos?", "Pared lateral derecha": "¿La pared derecha está libre de perforaciones, deformaciones o desprendimientos?", "Pared frontal": "¿La pared frontal está libre de perforaciones, golpes profundos o daños visibles?", "Condiciones del techo": "¿El techo está libre de perforaciones, grietas, desprendimientos o daños visibles?", "Humedad y filtraciones": "¿El interior está libre de agua, humedad, condensación o señales visibles de filtraciones?", "Olores extraños": "¿El interior está libre de olores a químicos, combustible, humedad u otros olores que puedan contaminar la mercancía?", "Presencia de plagas": "¿El interior está libre de insectos, roedores, excrementos, nidos o rastros de plagas?", "Objetos ajenos": "¿La unidad está libre de herramientas, materiales abandonados, mercancía ajena u objetos extraños?", "Elementos punzocortantes": "¿El piso, paredes y techo están libres de clavos, tornillos, láminas o bordes filosos expuestos?", "Reparaciones y parches": "¿El interior está libre de reparaciones improvisadas, parches sueltos o materiales desprendidos?", "Dispositivos de sujeción": "¿La unidad cuenta con rieles, anclajes o puntos de sujeción completos y sin daños visibles, cuando aplique?", "Piso tipo T en unidad refrigerada": "¿En caso de ser una unidad refrigerada con piso tipo T, los canales se encuentran limpios, libres de obstrucciones, residuos, deformaciones o daños visibles?"}, "embarque": {"Integridad de cajas": "¿Las cajas están libres de golpes, roturas, perforaciones, aplastamientos o deformaciones visibles?", "Condiciones del empaque": "¿Las cajas se encuentran correctamente cerradas, sin solapas abiertas, cinta desprendida o daños en el sellado?", "Limpieza del producto": "¿Las cajas están libres de polvo excesivo, suciedad, manchas, humedad o sustancias extrañas?", "Integridad de tarimas": "¿Las tarimas están libres de tablas rotas, clavos expuestos, deformaciones o daños que comprometan la estabilidad de la carga?", "Acomodo de cajas": "¿Las cajas están correctamente acomodadas, sin inclinaciones, espacios inestables o riesgo de caída?", "Cajas sobresalientes": "¿Las cajas se encuentran dentro de las dimensiones de la tarima, sin sobresalir de sus bordes?", "Altura de estiba": "¿La altura de la tarima cumple con el límite establecido para el cliente o tipo de embarque?", "Tipo de estiba": "¿La estiba sencilla o doble corresponde a lo permitido para el producto y los requerimientos del cliente?", "Emplayado": "¿La tarima cuenta con emplayado suficiente, correctamente aplicado y sin desprendimientos que comprometan la estabilidad?", "Estabilidad de carga": "¿La carga se encuentra firme, sin movimiento excesivo, inclinaciones o riesgo de colapso?", "Identificación de tarima (LPN)": "¿La tarima cuenta con su etiqueta LPN legible, completa y correctamente colocada?", "Mezcla de productos": "¿La combinación de productos o familias en la tarima cumple con las reglas permitidas para el embarque?", "Condiciones por familia": "¿El producto cumple con las condiciones específicas de manejo, protección y estiba correspondientes a su familia?", "Daños durante la carga": "¿El producto permanece libre de daños ocasionados durante su manipulación y carga en la unidad?"}};
 let patioRows=[], prioridadRows=[], unidades=[], audit=null, stream=null, cameraTarget="", facing="environment", reportRows=[];
 let saveTimer=null, photoQueue=[];
 const $=id=>document.getElementById(id);
@@ -7341,11 +7341,11 @@ function sincronizarDatosAuditoriaConExcel(){
 function renderFumigacion(){
   const d=audit.datos;
   const opciones=(val,values)=>'<option value="">Seleccionar</option>'+values.map(v=>\`<option value="\${v}" \${val===v?"selected":""}>\${v}</option>\`).join("");
-  $("fumigacionCampos").innerHTML=\`<div class="field"><label for="certFumigacion">¿La unidad cuenta con certificado de fumigación?</label><select id="certFumigacion" onchange="cambiarFumigacion('certificado_fumigacion',this.value)">\${opciones(d.certificado_fumigacion,["SÍ","NO"])}</select></div><div class="field"><label for="vigFumigacion">¿El certificado de fumigación está vigente?</label><select id="vigFumigacion" \${d.certificado_fumigacion!=="SÍ"?"disabled":""} onchange="cambiarFumigacion('vigencia_fumigacion',this.value)">\${opciones(d.vigencia_fumigacion,["SÍ","NO","NO APLICA"])}</select></div>\`;
+  $("fumigacionCampos").innerHTML=\`<div class="field"><label for="certFumigacion">¿La unidad cuenta con certificado de fumigación?</label><select id="certFumigacion" onchange="cambiarFumigacion('certificado_fumigacion',this.value)">\${opciones(d.certificado_fumigacion,["SÍ","NO","NO REQUIERE"])}</select></div><div class="field"><label for="vigFumigacion">¿El certificado de fumigación está vigente?</label><select id="vigFumigacion" \${d.certificado_fumigacion!=="SÍ"?"disabled":""} onchange="cambiarFumigacion('vigencia_fumigacion',this.value)">\${opciones(d.certificado_fumigacion==="NO REQUIERE"?"NO REQUIERE":d.certificado_fumigacion==="NO"?"SIN CERTIFICADO":d.vigencia_fumigacion,d.certificado_fumigacion==="NO REQUIERE"?["NO REQUIERE"]:d.certificado_fumigacion==="NO"?["SIN CERTIFICADO"]:["SÍ","NO"])}</select></div>\`;
 }
 function cambiarFumigacion(k,v){
   audit.datos[k]=v;
-  if(k==="certificado_fumigacion")audit.datos.vigencia_fumigacion=v==="NO"?"NO APLICA":"";
+  if(k==="certificado_fumigacion")audit.datos.vigencia_fumigacion=v==="NO REQUIERE"?"NO REQUIERE":v==="NO"?"SIN CERTIFICADO":"";
   renderFumigacion();scheduleSave();
 }
 function renderAudit(){
@@ -7377,9 +7377,9 @@ function setCheckObservation(section,name,value){audit[section][name]=audit[sect
 function setCheck(section,name,key,value){audit[section][name]=audit[section][name]||{};audit[section][name][key]=value;renderChecks(section==="unidad"?"checkUnidad":"checkEmbarque",section==="unidad"?CHECK_UNIDAD:CHECK_EMBARQUE,section);updateResult();scheduleSave();}
 function renderPhotos(){renderLogger();["unidad","embarque"].forEach(k=>{$("fotos"+(k==="unidad"?"Unidad":"Embarque")).innerHTML=(audit.fotos[k]||[]).map((p,i)=>\`<div class="photo-thumb"><img src="\${p.data||p.url||""}" alt="Evidencia"><span class="qa-photo-status">\${p.url?"Subida":"Pendiente de sincronizar"}</span><button onclick="eliminarFoto('\${k}',\${i})">×</button></div>\`).join("")||'<span class="muted">Sin fotografías (opcional).</span>';});}
 function abrirCamara(target){cameraTarget=target;facing="environment";iniciarStream();}
-async function iniciarStream(){try{stream?.getTracks().forEach(t=>t.stop());stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facing},width:{ideal:2560},height:{ideal:1440}},audio:false});$("cameraVideo").srcObject=stream;$("cameraOverlay").classList.add("show");$("cameraError").textContent="";}catch(e){$("cameraError").textContent="No fue posible abrir la cámara. Verifica permisos y usa HTTPS.";}}
+async function iniciarStream(){try{stream?.getTracks().forEach(t=>t.stop());stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facing},width:{ideal:3840},height:{ideal:2160}},audio:false});$("cameraVideo").srcObject=stream;$("cameraOverlay").classList.add("show");$("cameraError").textContent="";}catch(e){$("cameraError").textContent="No fue posible abrir la cámara. Verifica permisos y usa HTTPS.";}}
 async function cambiarCamara(){facing=facing==="environment"?"user":"environment";await iniciarStream();}
-function capturarFoto(){if(LOGGER_FOTOS[cameraTarget]&&(audit.fotos[cameraTarget]||[]).length){toast("Elimina la fotografía anterior para sustituirla.");return;}if(cameraTarget.startsWith("hallazgo:")){const h=audit?.hallazgos?.find(x=>x.id===cameraTarget.split(":")[1]);if((h?.fotos||[]).length>=4){toast("Máximo 4 fotografías por hallazgo.");return;}}const v=$("cameraVideo");if(!v.videoWidth)return;const c=document.createElement("canvas");const scale=Math.min(1,2400/Math.max(v.videoWidth,v.videoHeight));c.width=Math.round(v.videoWidth*scale);c.height=Math.round(v.videoHeight*scale);c.getContext("2d").drawImage(v,0,0,c.width,c.height);const data=c.toDataURL("image/jpeg",.90);if(cameraTarget.startsWith("hallazgo:")){const id=cameraTarget.split(":")[1];const h=audit.hallazgos.find(x=>x.id===id);if(h){h.fotos=h.fotos||[];h.fotos.push({data,nombre:\`hallazgo_\${Date.now()}.jpg\`});renderHallazgos();renderChecks("checkUnidad",CHECK_UNIDAD,"unidad");renderChecks("checkEmbarque",CHECK_EMBARQUE,"embarque");}}else{(audit.fotos[cameraTarget]||=[]).push({data,nombre:\`\${cameraTarget}_\${Date.now()}.jpg\`});renderPhotos();}cerrarCamara();toast("Foto capturada · pendiente de sincronizar");scheduleSave();}
+function capturarFoto(){if(LOGGER_FOTOS[cameraTarget]&&(audit.fotos[cameraTarget]||[]).length){toast("Elimina la fotografía anterior para sustituirla.");return;}if(cameraTarget.startsWith("hallazgo:")){const h=audit?.hallazgos?.find(x=>x.id===cameraTarget.split(":")[1]);if((h?.fotos||[]).length>=4){toast("Máximo 4 fotografías por hallazgo.");return;}}const v=$("cameraVideo");if(!v.videoWidth)return;const c=document.createElement("canvas");const scale=Math.min(1,3200/Math.max(v.videoWidth,v.videoHeight));c.width=Math.round(v.videoWidth*scale);c.height=Math.round(v.videoHeight*scale);c.getContext("2d").drawImage(v,0,0,c.width,c.height);const data=c.toDataURL("image/jpeg",.96);if(cameraTarget.startsWith("hallazgo:")){const id=cameraTarget.split(":")[1];const h=audit.hallazgos.find(x=>x.id===id);if(h){h.fotos=h.fotos||[];h.fotos.push({data,nombre:\`hallazgo_\${Date.now()}.jpg\`});renderHallazgos();renderChecks("checkUnidad",CHECK_UNIDAD,"unidad");renderChecks("checkEmbarque",CHECK_EMBARQUE,"embarque");}}else{(audit.fotos[cameraTarget]||=[]).push({data,nombre:\`\${cameraTarget}_\${Date.now()}.jpg\`});renderPhotos();}cerrarCamara();toast("Foto capturada · pendiente de sincronizar");scheduleSave();}
 function cerrarCamara(){$("cameraOverlay").classList.remove("show");stream?.getTracks().forEach(t=>t.stop());stream=null;}
 function eliminarFoto(k,i){audit.fotos[k].splice(i,1);renderPhotos();scheduleSave();}
 function separarAlturaTarima(valor){
@@ -7913,7 +7913,7 @@ async function abrirBorradorLocal(id){const a=await operacionLocal("leer",id);if
 async function sincronizarPendientes(){if(!navigator.onLine)return;const borradores=await listarBorradoresLocales().catch(()=>[]);if(audit&&borradores.some(a=>a.id===audit.id)){await guardarAhora();return;}if(borradores.length)toast("Hay borradores locales pendientes. Entra a Continuar auditoría para sincronizarlos.");}
 window.addEventListener("online",sincronizarPendientes);
 function scheduleSave(){if(!audit||audit.estado==="FINALIZADA")return;$("estadoGuardado").textContent="Guardando en dispositivo…";guardarBorradorLocal(audit).catch(()=>{});clearTimeout(saveTimer);if(navigator.onLine)saveTimer=setTimeout(guardarAhora,1800);else $("estadoGuardado").textContent="Sin conexión · pendiente de sincronizar";}
-async function subirFotos(){const upload=async(p,path)=>{if(!p.data||p.url===p.data||!p.data.startsWith("data:"))return;const blob=await(await fetch(p.data)).blob();const {error}=await sb.storage.from(BUCKET).upload(path,blob,{contentType:"image/jpeg",upsert:true});if(error)throw error;p.url=sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;delete p.data;};for(const k of ["unidad","embarque",...Object.keys(LOGGER_FOTOS)]){for(const p of audit.fotos[k]||[])await upload(p,\`\${audit.id}/\${k}/\${uid()}.jpg\`);}for(const h of audit.hallazgos){for(const p of h.fotos||[])await upload(p,\`\${audit.id}/hallazgos/\${h.id}_\${uid()}.jpg\`);}}
+async function subirFotos(){const upload=async(p,path)=>{if(p.url&&(!p.data||p.url===p.data))return;if(!p.data||!p.data.startsWith("data:"))throw new Error("Evidencia sin archivo válido; vuelve a capturarla.");const blob=await(await fetch(p.data)).blob();const {error}=await sb.storage.from(BUCKET).upload(path,blob,{contentType:"image/jpeg",upsert:true});if(error)throw error;p.url=sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;delete p.data;};for(const k of ["unidad","embarque",...Object.keys(LOGGER_FOTOS)]){for(const p of audit.fotos[k]||[])await upload(p,\`\${audit.id}/\${k}/\${uid()}.jpg\`);}for(const h of audit.hallazgos){for(const p of h.fotos||[])await upload(p,\`\${audit.id}/hallazgos/\${h.id}_\${uid()}.jpg\`);}}
 function payload(){return {datos:audit.datos,unidad:audit.unidad,embarque:audit.embarque,reqMaestro:audit.reqMaestro||null,aditamentos:audit.aditamentos,hallazgos:audit.hallazgos,fotos:audit.fotos,observaciones:audit.observaciones};}
 let guardadoEnCurso=null, cambiosPendientes=false;
 async function guardarAhora(){
@@ -7930,7 +7930,7 @@ async function guardarAhora(){
         if(!navigator.onLine){$("estadoGuardado").textContent="Sin conexión · guardado en dispositivo";break;}
         $("estadoGuardado").textContent="Sincronizando…";
         await subirFotos();
-        if(audit===actual){renderPhotos();document.querySelectorAll(".qa-photo-status").forEach(el=>{if(el.textContent==="Pendiente de sincronizar")el.textContent="Subida";});}
+        if(audit===actual){renderPhotos();renderHallazgos();renderChecks("checkUnidad",CHECK_UNIDAD,"unidad");renderChecks("checkEmbarque",CHECK_EMBARQUE,"embarque");}
         const contenido=payload();
         const row={id:actual.id,estado:actual.estado==="BORRADOR"?"BORRADOR":"EN PROCESO",datos:contenido.datos,auditor:actual.auditor||userName(),payload:contenido,updated_at:new Date().toISOString()};
         const {data:remoto,error:consultaError}=await sb.from(TABLE).select("estado").eq("id",actual.id).maybeSingle();
@@ -8003,7 +8003,7 @@ async function generarAlertasUnidad(decisiones,estados){
     const respuesta=audit.unidad[nombre];if(respuesta?.respuesta!=="NO CUMPLE")continue;
     const h=audit.hallazgos.find(x=>x.origen==="unidad:"+nombre);
     const clave=audit.id+":"+nombre;
-    const detalle=[nombre,respuesta.observaciones,h?.descripcion].filter(Boolean).join(" · ");
+    const detalle=[nombre==="Dimensiones de la unidad"?"DIMENSIÓN INADECUADA":nombre,respuesta.observaciones,h?.descripcion].filter(Boolean).join(" · ");
     const row={origen_auditoria:clave,fecha,fecha_hora_evento:hoy.toLocaleString("sv-SE"),nombre:audit.auditor||userName(),turno:ses.turno||"SIN REGISTRO",cuadrilla:ses.cuadrilla||"SIN REGISTRO",area:ses.area||"EMBARQUES",clasificacion:"TRANSPORTE",hallazgo:detalle.toUpperCase(),ubicacion:d.cortina||"SIN REGISTRO",unidad_envio:d.ue||d.unidad||null,id_transporte:d.eco||null,linea_transportista:d.linea||null,imagenes:[...new Set((h?.fotos||[]).map(f=>f.url).filter(Boolean))]};
     const {error}=await sb.from("Reportes").upsert(row,{onConflict:"origen_auditoria",ignoreDuplicates:true});if(error)throw new Error("Alerta de transporte: "+error.message);
     const {data:r,error:err}=await sb.from("Reportes").select("consecutivo,folio").eq("origen_auditoria",clave).single();if(err)throw err;
@@ -8037,6 +8037,7 @@ async function finalizarAuditoriaInterna(){
   const incomplete=[...CHECK_UNIDAD.map(x=>audit.unidad[x]),...preguntasAplicables(CHECK_EMBARQUE,"embarque",audit.datos).map(x=>audit.embarque[x])].filter(x=>!x?.respuesta);
   if(incomplete.length){toast(\`Faltan \${incomplete.length} puntos del checklist. Guarda el avance y continúa después.\`);return;}
   if(!(audit.fotos?.embarque||[]).length){toast("Registra evidencia fotográfica de embarque antes de finalizar.");return;}
+  if(!["SÍ","NO","NO REQUIERE"].includes(audit.datos.certificado_fumigacion)||audit.datos.certificado_fumigacion==="SÍ"&&!["SÍ","NO"].includes(audit.datos.vigencia_fumigacion)){toast("Completa el certificado de fumigación y su vigencia cuando corresponda.");return;}
   const invalid=audit.hallazgos.some(h=>!h.clasificacion||!h.descripcion.trim());
   if(invalid){toast("Completa clasificación y descripción de todos los hallazgos.");return;}
   const decisiones=await revisarAlertasUnidad();
@@ -8074,16 +8075,34 @@ async function finalizarAuditoriaInterna(){
     if(estados.length)await resumenAlertasUnidad("Auditoría finalizada · "+folio,estados);
   }catch(e){if(estados.length)await resumenAlertasUnidad("Auditoría sin cerrar · resultado de alertas",estados);toast("No se pudo finalizar: "+e.message+". Verifica que el SQL de folios esté instalado.");}
 }
+// Revisión visual: la relación ancho/alto no determina la orientación correcta.
+async function revisarOrientacionPDF(reg){
+  const entries=[];
+  for(const [k,arr] of Object.entries(reg.fotos||{}))for(const [i,f] of (Array.isArray(arr)?arr:[]).entries())entries.push({f,label:k+" · "+(i+1)});
+  for(const [i,h] of (reg.hallazgos||[]).entries())for(const [j,f] of (h.fotos||[]).entries())entries.push({f,label:"Hallazgo "+(i+1)+" · "+(j+1)});
+  const turns=new Map();if(!entries.length)return turns;
+  return new Promise(resolve=>{
+    const overlay=document.createElement("div");overlay.style.cssText="position:fixed;inset:0;z-index:2147483647;background:#10243dcc;display:flex;align-items:center;justify-content:center;padding:12px";
+    const panel=document.createElement("div");panel.style.cssText="background:white;color:#172b42;border-radius:12px;width:min(960px,100%);max-height:94vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 12px 40px #0005";overlay.append(panel);
+    const head=document.createElement("div");head.style.cssText="background:#102b4c;color:white;padding:14px 18px;font-weight:600";head.textContent="Revisar orientación de evidencias · PDF";panel.append(head);
+    const hint=document.createElement("div");hint.style.cssText="padding:10px 16px;font-size:13px";hint.textContent="Gira únicamente las fotos que estén de lado. No se modifica la evidencia original.";panel.append(hint);
+    const grid=document.createElement("div");grid.style.cssText="overflow:auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;padding:12px";panel.append(grid);
+    function button(label,fn){const b=document.createElement("button");b.type="button";b.className="btn btn-secondary btn-small";b.textContent=label;b.onclick=fn;return b;}
+    for(const {f,label} of entries){const card=document.createElement("div");card.style.cssText="border:1px solid #dce2e8;border-radius:8px;padding:8px;text-align:center";const title=document.createElement("div");title.textContent=label;title.style.fontSize="12px";card.append(title);const frame=document.createElement("div");frame.style.cssText="height:190px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#f5f6f8;margin:6px 0";const img=new Image();img.src=f.data||f.url||f;img.style.cssText="width:180px;height:180px;object-fit:contain";frame.append(img);card.append(frame);let angle=0;const rotate=d=>{angle=(angle+d+360)%360;turns.set(f,angle);img.style.transform="rotate("+angle+"deg)";};card.append(button("↶ 90°",()=>rotate(-90)),button("↷ 90°",()=>rotate(90)));grid.append(card);}
+    const foot=document.createElement("div");foot.style.cssText="display:flex;justify-content:flex-end;gap:8px;padding:12px;border-top:1px solid #ddd";const finish=v=>{overlay.remove();resolve(v);};foot.append(button("Cancelar",()=>finish(null)),button("Generar PDF",()=>finish(turns)));panel.append(foot);document.body.append(overlay);
+  });
+}
 async function generarPDF(reg=audit){
   if(!reg)return;
   try{
     if(!window.jspdf?.jsPDF)throw new Error("No está disponible el generador PDF");
+    const giros=await revisarOrientacionPDF(reg);if(giros===null)return;
     const {jsPDF}=window.jspdf,doc=new jsPDF({unit:"mm",format:"a4"});
     const datos=reg.datos||{},valor=v=>v===null||v===undefined||String(v).trim()===""?"NO APLICA":String(v);
     const seguro=v=>String(v||"SIN_UE").trim().replace(/[^a-zA-Z0-9_-]/g,"_");
     const ue=datos.ue||datos.UE||datos.numero_embarque||datos.embarque||reg.ue||datos.unidad||reg.id||"SIN_UE";
     const auditor=reg.auditor||userName(),fecha=reg.fecha_cierre||reg.created_at||new Date().toISOString();
-    const margen={izq:10,der:200,top:28,bottom:276};let y=margen.top;
+    const margen={izq:10,der:200,top:25,bottom:276};let y=margen.top;
     function encabezado(){
       doc.setFont("helvetica","normal");doc.setFontSize(6);doc.setTextColor(100);doc.text("BUSINESS USE",10,10);
       doc.setTextColor(120);doc.text("SISTEMA DE GESTIÓN DE CALIDAD",10,14);doc.text("FY2627",10,17);
@@ -8092,42 +8111,44 @@ async function generarPDF(reg=audit){
     }
     function nuevaPagina(){doc.addPage();encabezado();y=margen.top;}
     function espacio(h){if(y+h>margen.bottom)nuevaPagina();}
-    function bloque(t){espacio(12);doc.setFillColor(253,208,0);doc.rect(10,y,190,7,"F");doc.setFont("helvetica","bold");doc.setFontSize(9);doc.setTextColor(0);doc.text(String(t).toUpperCase(),12,y+4.8);y+=10;}
-    function campo(x,yy,w,etiqueta,contenido){
-      doc.setFont("helvetica","bold");doc.setFontSize(6.5);doc.setTextColor(110);doc.text(String(etiqueta).toUpperCase(),x,yy+2.5);
-      doc.setFillColor(245,245,245);doc.setDrawColor(220);doc.roundedRect(x,yy+3.5,w,8,2,2,"FD");
-      let v=valor(contenido);doc.setFontSize(8);doc.setTextColor(v==="NO APLICA"?140:30);
-      const linea=doc.splitTextToSize(v,w-5)[0]||v;doc.text(linea,x+w/2,yy+8.5,{align:"center"});
+    function bloque(t){espacio(17);doc.setFillColor(253,208,0);doc.rect(10,y,190,7,"F");doc.setFont("helvetica","bold");doc.setFontSize(9);doc.setTextColor(0);doc.text(String(t).toUpperCase(),12,y+4.8);y+=9;}
+    function fila(campos){
+      const gap=3,w=(190-gap*(campos.length-1))/campos.length;
+      const cells=campos.map(([k,v])=>{doc.setFontSize(7);doc.setFont("helvetica","bold");const labels=doc.splitTextToSize(String(k).toUpperCase(),w-4);doc.setFontSize(9);doc.setFont("helvetica","normal");return {labels,lines:doc.splitTextToSize(valor(v),w-4)};});
+      const h=Math.max(...cells.map(c=>c.labels.length*3.2+c.lines.length*4+5));espacio(h+2);
+      cells.forEach((c,i)=>{const x=10+i*(w+gap);doc.setFillColor(247,248,250);doc.setDrawColor(225);doc.roundedRect(x,y,w,h,1,1,"FD");doc.setFont("helvetica","bold");doc.setFontSize(7);doc.setTextColor(85);doc.text(c.labels,x+2,y+3.5);doc.setFont("helvetica","normal");doc.setFontSize(9);doc.setTextColor(30);doc.text(c.lines,x+2,y+5+c.labels.length*3.2);});y+=h+2;
     }
-    function fila(campos){espacio(15);const gap=3,w=(190-gap*(campos.length-1))/campos.length;campos.forEach(([k,v],i)=>campo(10+i*(w+gap),y,w,k,v));y+=15;}
-    function parrafo(etiqueta,contenido){
-      const v=valor(contenido);doc.setFont("helvetica","normal");doc.setFontSize(8);
-      const lineas=doc.splitTextToSize(v,181);const alto=Math.max(12,7+lineas.length*4);
-      espacio(alto+2);doc.setFillColor(247,247,247);doc.setDrawColor(225);doc.roundedRect(10,y,190,alto,1.5,1.5,"FD");
-      doc.setFont("helvetica","bold");doc.setFontSize(6.5);doc.setTextColor(110);doc.text(String(etiqueta).toUpperCase(),13,y+4);
-      doc.setFont("helvetica","normal");doc.setFontSize(8);doc.setTextColor(30);doc.text(lineas,13,y+9);y+=alto+3;
+    function parrafo(etiqueta,contenido){fila([[etiqueta,contenido]]);}
+    function pregunta(nombre,respuesta,obs){
+      doc.setFont("helvetica","normal");doc.setFontSize(8.5);const lines=doc.splitTextToSize(nombre,143);const notas=obs?doc.splitTextToSize("Observaciones: "+obs,184):[];const h=Math.max(7,lines.length*3.6+3)+notas.length*4;espacio(h+1);
+      doc.setDrawColor(225);doc.line(10,y+h,200,y+h);doc.setFont("helvetica","normal");doc.setFontSize(8.5);doc.setTextColor(30);doc.text(lines,12,y+4);doc.setFont("helvetica","bold");doc.setFontSize(8);doc.setTextColor(...(respuesta==="NO CUMPLE"?[161,10,4]:respuesta==="CUMPLE"?[27,110,58]:[95,99,104]));doc.text(respuesta,198,y+4,{align:"right"});if(notas.length){doc.setFont("helvetica","normal");doc.setTextColor(65);doc.text(notas,12,y+Math.max(7,lines.length*3.6+3));}y+=h+1;
     }
-    async function foto(src){
-      try{
-        let data=src;if(/^https?:/i.test(data)){const response=await fetch(data);if(!response.ok)throw Error("Imagen inaccesible");const blob=await response.blob();data=await new Promise((resolve,reject)=>{const fr=new FileReader();fr.onload=()=>resolve(fr.result);fr.onerror=reject;fr.readAsDataURL(blob);});}
-        espacio(54);doc.setFillColor(245,245,245);doc.setDrawColor(220);doc.roundedRect(10,y,90,51,2,2,"FD");
-        try{doc.addImage(data,"JPEG",12,y+2,86,47,undefined,"FAST");}catch(e){doc.addImage(data,"PNG",12,y+2,86,47);}
-        y+=55;
-      }catch(e){parrafo("Evidencia fotográfica","Imagen no disponible en PDF");}
+    async function prepararFoto(f){
+      try{const src=f.data||f.url||f;const response=await fetch(src);if(!response.ok)throw new Error("Imagen no disponible");const blob=await response.blob();const img=new Image();const url=URL.createObjectURL(blob);try{img.src=url;await img.decode();const angle=giros.get(f)||0;if(!angle&&blob.type==="image/jpeg"){const data=await new Promise((ok,fail)=>{const reader=new FileReader();reader.onload=()=>ok(reader.result);reader.onerror=fail;reader.readAsDataURL(blob);});return {data,w:img.naturalWidth,h:img.naturalHeight};}const canvas=document.createElement("canvas"),swap=angle%180!==0;canvas.width=swap?img.naturalHeight:img.naturalWidth;canvas.height=swap?img.naturalWidth:img.naturalHeight;const ctx=canvas.getContext("2d");ctx.translate(canvas.width/2,canvas.height/2);ctx.rotate(angle*Math.PI/180);ctx.drawImage(img,-img.naturalWidth/2,-img.naturalHeight/2);return {data:canvas.toDataURL("image/jpeg",.98),w:canvas.width,h:canvas.height};}finally{URL.revokeObjectURL(url);}}catch(e){return null;}
+    }
+    async function fotosPDF(fotos,titulo){
+      let header=true;
+      for(let i=0;i<fotos.length;i+=2){
+        const grupo=await Promise.all(fotos.slice(i,i+2).map(prepararFoto));const cols=grupo.length,cw=(190-4*(cols-1))/cols;
+        const sizes=grupo.map(p=>{if(!p)return {w:cw,h:12};const k=Math.min((cw-2)/p.w,108/p.h);return {w:p.w*k,h:p.h*k};});
+        const alto=Math.max(...sizes.map(p=>p.h))+7;
+        if(y+alto+(header?10:0)>margen.bottom){nuevaPagina();header=true;}
+        if(header){bloque(titulo+(i?" · CONTINUACIÓN":""));header=false;}
+        grupo.forEach((p,j)=>{const x=10+j*(cw+4),z=sizes[j];doc.setFont("helvetica","normal");doc.setFontSize(7);doc.setTextColor(90);doc.text("Fotografía "+(i+j+1),x+cw/2,y+3,{align:"center"});if(p)doc.addImage(p.data,"JPEG",x+(cw-z.w)/2,y+5,z.w,z.h,undefined,"NONE");else doc.text("Imagen no disponible",x+1,y+10);});y+=alto;
+      }
     }
     encabezado();bloque("DATOS DE AUDITORÍA");
     fila([["UE / NÚMERO DE EMBARQUE",ue],...(datos.unidad&&String(datos.unidad).trim()!==String(ue).trim()?[["Unidad",datos.unidad]]:[]),["OMP",datos.omp],["Fecha",new Date(fecha).toLocaleDateString("es-MX")]]);
     fila([["Auditor",auditor],["Cliente",datos.cliente],["Carrier ID",datos.carrier_id],["Línea",datos.linea]]);
     fila([["Teórica",datos.teorica],["Resultado",reg.resultado||$("resultadoEstimado")?.textContent||"PENDIENTE"]]);
-    const extras=Object.entries(datos).filter(([k,v])=>!['ue','UE','numero_embarque','embarque','unidad','omp','cliente','carrier_id','linea','teorica','columna_j','estado_consulta_requisitos','certificado_fumigacion','vigencia_fumigacion'].includes(k)&&v!==null&&v!==undefined&&String(v).trim());
-    if(extras.length){bloque("INFORMACIÓN COMPLEMENTARIA");for(const [k,v] of extras)parrafo(k.replace(/_/g," "),v);}
+    const extras=[["Eco",datos.eco],["Tipo físico",datos.tipo_fisico||datos.tipo],["Cortina",datos.cortina],["PHC",datos.phc_code],["Data Logger",datos.data_logger],["Operación",datos.operacion_envio],["Porcentaje de carga",datos.porcentaje_carga]].filter(([k,v])=>v!==undefined&&v!==null&&String(v).trim());
+    if(extras.length){bloque("INFORMACIÓN COMPLEMENTARIA");for(let i=0;i<extras.length;i+=3)fila(extras.slice(i,i+3));}
     for(const [titulo,seccion] of [["AUDITORÍA DE UNIDAD",reg.unidad],["AUDITORÍA DE EMBARQUE",reg.embarque]]){
-      bloque(titulo);if(titulo==="AUDITORÍA DE UNIDAD"){parrafo("¿La unidad cuenta con certificado de fumigación?",datos.certificado_fumigacion||"SIN REGISTRO");parrafo("¿El certificado de fumigación está vigente?",datos.vigencia_fumigacion||"SIN REGISTRO");}const items=Object.entries(seccion||{});
+      bloque(titulo);if(titulo==="AUDITORÍA DE UNIDAD"){parrafo("¿La unidad cuenta con certificado de fumigación?",datos.certificado_fumigacion||"SIN REGISTRO");parrafo("¿El certificado de fumigación está vigente?",datos.certificado_fumigacion==="NO REQUIERE"?"NO REQUIERE":datos.certificado_fumigacion==="NO"?"SIN CERTIFICADO":datos.vigencia_fumigacion||"SIN REGISTRO");}const items=Object.entries(seccion||{});
       if(!items.length)parrafo("Checklist","Sin respuestas registradas");
       for(const [nombre,detalle] of items){
         const d=detalle&&typeof detalle==="object"?detalle:{respuesta:detalle};
-        espacio(15);fila([[CHECK_PREGUNTAS[titulo==="AUDITORÍA DE UNIDAD"?"unidad":"embarque"]?.[nombre]||nombre,d.respuesta||"PENDIENTE"]]);
-        if(d.observaciones)parrafo("Observaciones",d.observaciones);
+        pregunta(CHECK_PREGUNTAS[titulo==="AUDITORÍA DE UNIDAD"?"unidad":"embarque"]?.[nombre]||nombre,d.respuesta||"PENDIENTE",d.observaciones);
       }
     }
     bloque("REQUERIMIENTOS ESPECIALES");
@@ -8135,12 +8156,12 @@ async function generarPDF(reg=audit){
     parrafo("Tipo de operación",datos.phc_code==="NO"?"NO APLICA":datos.operacion_envio||"Sin registro");
     bloque("ADITAMENTOS");const aditamentos=Object.entries(reg.aditamentos||{});if(!aditamentos.length)parrafo("Registro","Sin aditamentos registrados");for(const [k,v] of aditamentos)parrafo(k,v&&typeof v==="object"?JSON.stringify(v):v);
     bloque("HALLAZGOS");const hallazgos=reg.hallazgos||[];if(!hallazgos.length)parrafo("Resultado","Sin hallazgos registrados");
-    for(let i=0;i<hallazgos.length;i++){const h=hallazgos[i]||{};parrafo(\`Hallazgo \${i+1} · \${h.clasificacion||"SIN CLASIFICAR"}\`,h.descripcion||h.observaciones||"Sin descripción");parrafo("¿Se solicitó reparación?",h.reparacion||"SIN REGISTRO");if(h.bloque||h.pregunta)parrafo("Origen",[h.bloque,h.pregunta].filter(Boolean).join(" · "));for(const f of h.fotos||[])await foto(f.data||f.url||f);}
+    for(let i=0;i<hallazgos.length;i++){const h=hallazgos[i]||{};parrafo(\`Hallazgo \${i+1} · \${h.clasificacion||"SIN CLASIFICAR"}\`,h.descripcion||h.observaciones||"Sin descripción");parrafo("¿Se solicitó reparación?",h.reparacion||"SIN REGISTRO");if(h.bloque||h.pregunta)parrafo("Origen",[h.bloque,h.pregunta].filter(Boolean).join(" · "));await fotosPDF(h.fotos||[],"Evidencia · hallazgo "+(i+1));}
     bloque("OBSERVACIONES FINALES");parrafo("Observaciones",reg.observaciones||"Sin observaciones");
     bloque("DICTAMEN FINAL");fila([["Resultado de auditoría",reg.resultado||$("resultadoEstimado")?.textContent||"PENDIENTE"]]);
-    for(const tipo of ["unidad","embarque"]){const fotos=reg.fotos?.[tipo]||[];if(fotos.length){bloque(\`EVIDENCIA FOTOGRÁFICA · \${tipo}\`);for(const f of fotos)await foto(f.data||f.url||f);}}
+    for(const tipo of ["unidad","embarque"]){const fotos=reg.fotos?.[tipo]||[];if(fotos.length){await fotosPDF(fotos,"EVIDENCIA FOTOGRÁFICA · "+tipo);}}
     if((!datos.regla_logger_phc||datos.phc_code==="SÍ"&&datos.operacion_envio==="EXPORT")&&datos.operacion_envio!=="LOCAL"&&(datos.data_logger==="SÍ"||datos.logger_serie_1||datos.logger_serie_2)){bloque("DATA LOGGER · NÚMEROS DE SERIE");parrafo("Data Logger 1",datos.logger_serie_1||"Sin registro");parrafo("Data Logger 2",datos.logger_serie_2||"Sin registro");}
-    if((!datos.regla_logger_phc||datos.phc_code==="SÍ"&&datos.operacion_envio==="EXPORT")&&datos.operacion_envio!=="LOCAL")for(const [k,l] of Object.entries(LOGGER_FOTOS)){const fotos=reg.fotos?.[k]||[];if(fotos.length){bloque(l);for(const f of fotos)await foto(f.data||f.url||f);}}
+    if((!datos.regla_logger_phc||datos.phc_code==="SÍ"&&datos.operacion_envio==="EXPORT")&&datos.operacion_envio!=="LOCAL")for(const [k,l] of Object.entries(LOGGER_FOTOS)){const fotos=reg.fotos?.[k]||[];if(fotos.length){await fotosPDF(fotos,l);}}
     const total=doc.getNumberOfPages();for(let n=1;n<=total;n++){
       doc.setPage(n);doc.setDrawColor(220);doc.line(10,280,200,280);doc.setFont("helvetica","bold");doc.setFontSize(8);doc.setTextColor(80);doc.text("AUDITOR: "+valor(auditor),105,285,{align:"center"});
       doc.setFont("helvetica","normal");doc.setFontSize(7);doc.text("UE "+valor(ue)+"  |  "+n+"/"+total,195,290,{align:"right"});
