@@ -159,6 +159,7 @@ const access = Object.freeze({
  'dashboard-quejas recibo.html':['ADMIN','VISUALIZADOR'],
  'dds-qa-smo.html':['ADMIN','VISUALIZADOR'],
  'master plan.html':['ADMIN','VISUALIZADOR'],
+ 'cierre-turno.html':['ADMIN','CALIDAD'],
  'respaldo-almacenamiento.html':['ADMIN']
 }
   );
