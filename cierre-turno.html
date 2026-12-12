@@ -243,6 +243,7 @@ section:has(#stock) th:nth-child(3), section:has(#stock) th:nth-child(4) { width
       <input id="end" type="datetime-local"/>
      </label>
      <label id="userFilter" hidden>Analista<select id="analyst"></select></label>
+     <label>Área de trabajo<select id="workArea" required><option value="">Seleccionar área</option><option value="RECIBO">Recibo</option><option value="EMBARQUE">Embarque</option><option value="AMBAS">Ambas</option></select></label>
      <button id="load">
       Consultar actividad
      </button>
@@ -308,14 +309,14 @@ section:has(#stock) th:nth-child(3), section:has(#stock) th:nth-child(4) { width
       Actividades complementarias
      </h3>
     </div>
-    <div class="inventory-grid"><div id="supplies">
+    <div class="inventory-grid"><div id="supplies" hidden>
      <h3>
       Insumos
      </h3>
     </div>
     <div id="lotPanel"><h3>Mantenimiento de lote</h3></div></div>
     <section class="manual" id="commentsPanel"><h2>Comentarios y seguimientos puntuales</h2><div id="comments" contenteditable="true" role="textbox" aria-label="Comentarios y seguimientos puntuales" data-placeholder="Escribir comentarios o pendientes de seguimiento"></div></section>
-    <section class="manual" id="evidence">
+    <section class="manual" id="evidence" hidden>
      <h2>
       Evidencia de insumos
      </h2>
@@ -355,7 +356,7 @@ section:has(#stock) th:nth-child(3), section:has(#stock) th:nth-child(4) { width
    <textarea hidden="" id="fallback" readonly="" style="width:100%;height:180px"></textarea>
   <div id="notice" role="status" aria-live="polite" hidden><span id="noticeText"></span><button id="noticeClose" aria-label="Cerrar aviso">×</button></div>
   </main>
-  <script src="cierre-turno.js?v=11">
+  <script src="cierre-turno.js?v=12">
   </script>
  </body>
 </html>
