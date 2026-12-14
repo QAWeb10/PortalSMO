@@ -225,8 +225,6 @@ section:has(#stock) th:nth-child(3), section:has(#stock) th:nth-child(4) { width
 #stockEvidence .actions { margin: 6px 0; }
 
 /* Captura móvil: independiente de la plantilla de exportación. */
-#app #stockShortcut { flex: 1 1 100%; }
-#app #stockShortcut button { background:#174667; border:1px solid #65b9ef; }
 #app .stock-input { width:100%; min-width:0; font-size:16px; padding:9px; }
 #app #stock td.low .stock-input { background:#542c39; color:#ffd0d0; }
 #app #stock td.ok .stock-input { background:#174635; color:#b9f6d0; }
@@ -246,8 +244,6 @@ section:has(#stock) th:nth-child(3), section:has(#stock) th:nth-child(4) { width
   #app input, #app select, #app [contenteditable=true] { font-size:16px; }
   #app .controls input, #app .controls select { min-height:44px; max-width:100%; }
   #app button { min-height:42px; }
-  #app #stockShortcut { margin-top:10px; }
-  #app #stockShortcut button { width:100%; }
   #app #status { padding-top:8px; }
   #app .summary { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
   #app .summary-card { display:flex; padding:8px; min-width:0; }
@@ -319,6 +315,36 @@ section:has(#stock) th:nth-child(3), section:has(#stock) th:nth-child(4) { width
   #app .controls { grid-template-columns: minmax(0,1fr); }
 }
 
+
+/* Compact mobile controls, including native iOS date and select widgets. */
+@media (max-width: 800px) {
+  #app, #app * { box-sizing: border-box; }
+  #app .controls { grid-template-columns: minmax(0,1fr); gap: 8px; }
+  #app .controls label { display: block; width: 100%; min-width: 0; }
+  #app .controls input, #app .controls select { display: block; width: 100%; max-width: 100%; min-width: 0; height: 44px; margin-top: 4px; padding: 6px 10px; line-height: normal; }
+  #app input[type=datetime-local] { -webkit-appearance: none; appearance: none; text-align: left; }
+  #app input[type=datetime-local]::-webkit-date-and-time-value { text-align: left; min-width: 0; }
+  #app #status { padding: 6px 0; margin: 0; }
+  #app .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; line-height: 1.5; }
+  #app .legend b { display: inline-block; }
+  #app .columns > div, #app .inventory-grid > div { min-width: 0; }
+  #app section h2 { line-height: 1.4; }
+  #app section tbody td[contenteditable=true] { min-width: 0; }
+  #app #lot tr { grid-template-columns: repeat(2,minmax(0,1fr)) 32px; gap: 5px 8px; padding: 8px; align-items: end; }
+  #app #lot tr td { padding: 0; min-width: 0; }
+  #app #lot tr td:nth-child(1) { grid-column: 1; grid-row: 1; }
+  #app #lot tr td:nth-child(4) { grid-column: 2; grid-row: 1; }
+  #app #lot tr td:nth-child(2) { grid-column: 1; grid-row: 2; }
+  #app #lot tr td:nth-child(3) { grid-column: 2; grid-row: 2; }
+  #app #lot tr td.edit { grid-column: 3; grid-row: 1 / 3; align-self: center; }
+  #app #lot tr td.edit button { width: 32px; min-width: 0; padding: 0; min-height: 44px; }
+  #app #lot td select, #app #lot td input { height: 44px; min-height: 44px; line-height: normal; padding: 6px 8px; font-size: 16px; }
+  #app #lot td select { appearance: auto; -webkit-appearance: menulist; }
+  #app #stock tr { padding: 6px 8px; }
+  #app #stock td:nth-child(4) input { height: 44px; min-height: 44px; padding: 6px; }
+  #app .export-bar button { white-space: normal; }
+}
+
 </style>
  </head>
  <body>
@@ -350,7 +376,6 @@ section:has(#stock) th:nth-child(3), section:has(#stock) th:nth-child(4) { width
       Consultar actividad
      </button>
     </div>
-    <div id="stockShortcut" hidden><button type="button" id="goStock">Capturar insumos y fotografía</button></div>
     <div id="status" role="status">
      Selecciona el intervalo y consulta los registros.
     </div>
@@ -389,7 +414,7 @@ section:has(#stock) th:nth-child(3), section:has(#stock) th:nth-child(4) { width
      <b>
       Captura manual
      </b>
-     Completa los campos con borde azul brillante. Las tablas automáticas son de solo lectura.
+     Los campos con borde azul son editables.
     </p>
     <div class="columns">
      <div>
@@ -458,7 +483,7 @@ section:has(#stock) th:nth-child(3), section:has(#stock) th:nth-child(4) { width
    <textarea hidden="" id="fallback" readonly="" style="width:100%;height:180px"></textarea>
   <div id="notice" role="status" aria-live="polite" hidden><span id="noticeText"></span><button id="noticeClose" aria-label="Cerrar aviso">×</button></div>
   </main>
-  <script src="cierre-turno.js?v=14">
+  <script src="cierre-turno.js?v=15">
   </script>
  </body>
 </html>

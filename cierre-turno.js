@@ -275,7 +275,6 @@ function applyArea() {
     $('shipping').hidden = areaValue() === 'RECIBO';
     $('shipping').parentElement.hidden = $('shipping').hidden;
     document.querySelector('#app .columns').classList.toggle('single-area', areaValue() === 'RECIBO');
-    $('stockShortcut').hidden = !includesStock();
     for (const id of receivingIds) $(id).closest('section').hidden = !includeBlock(id);
     for (const id of [...shippingIds, ...receivingIds]) {
         const kpi = $('kpi-' + id);
@@ -488,10 +487,6 @@ catch (e) {
     $('workArea').addEventListener('change', syncArea);
     $('workArea').addEventListener('input', syncArea);
     window.addEventListener('pageshow', syncArea);
-    $('goStock').onclick = () => {
-        applyArea();
-        $('supplies').scrollIntoView({block:'start', behavior:'smooth'});
-    };
     $('app').hidden = false;
     $('load').onclick = load;
     for (const id of ['start', 'end'])
