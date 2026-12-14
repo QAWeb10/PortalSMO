@@ -147,7 +147,7 @@ section > button, td button { background: #203d55; color: #e5f5ff; border-color:
 #extra section { margin: 0; }
 @media(max-width: 1000px) { .summary { grid-template-columns: repeat(3,minmax(0,1fr)); } }
 @media(max-width: 800px) { #extra { grid-template-columns: 1fr; } .summary-card { padding: 10px; } .summary-card strong { font-size: 23px; } }
-/* El reporte compartido conserva fondo claro para lectura e impresión. */
+
 #report.exporting { background: #fff; color: #102b55; box-shadow: none; color-scheme: light; }
 .exporting h1,.exporting h3,.exporting h2,.exporting label,.exporting th,.exporting .empty-note { color: #102b55; }
 .exporting section,.exporting .meta span,.exporting h2,.exporting th { background: #edf2f8; color: #102b55; border-color: #cbd8e5; }
@@ -155,8 +155,6 @@ section > button, td button { background: #203d55; color: #e5f5ff; border-color:
 .exporting td.low { background: #fee2e2; color: #8b2020; }
 .exporting td.ok { background: #dcfce7; color: #14532d; }
 
-  
-/* Densidad operativa y controles del portal */
 main { max-width: none; padding: 12px 20px; }
 header { padding: 10px 4vw; }
 .home-link { margin-left:auto; display:inline-flex; align-items:center; gap:7px; color:#edf5fc; text-decoration:none; border:1px solid #61788a; border-radius:999px; padding:7px 14px; font-size:12px; font-weight:700; background:#142b40; }
@@ -184,7 +182,6 @@ th,td { padding:5px 8px; }
 @media(max-width:900px) { .meta { grid-template-columns:repeat(3,minmax(0,1fr)); } .summary-card { display:block; } }
 @media(max-width:550px) { main { padding:8px; } .meta { grid-template-columns:repeat(2,minmax(0,1fr)); } .controls label { flex:1 1 140px; } }
 
-/* Compactar captura complementaria e inventario sin cambiar el tema. */
 #extra { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
 #extra section:last-child { grid-column: auto; }
 #extra section:has(#lot) { grid-column: 1 / -1; max-width: 760px; width: 100%; }
