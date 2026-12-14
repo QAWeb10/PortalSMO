@@ -63,14 +63,14 @@ function add(id, values = []) {
         const td = tr.insertCell();
         td.textContent = value(values[i]);
         td.dataset.label = def[3][i];
-        if (id === 'stock' && (i === 3 || (i === 2 && isAdmin()))) {
+        if ((id === 'stock' && (i === 3 || (i === 2 && isAdmin()))) || (id === 'lot' && (i === 1 || i === 2))) {
             const input = document.createElement('input');
             input.type = 'number';
             input.inputMode = 'decimal';
             input.min = '0';
-            input.step = 'any';
+            input.step = id === 'lot' ? '1' : 'any';
             input.className = 'stock-input';
-            input.placeholder = 'Cantidad';
+            input.placeholder = '—';
             input.value = value(values[i]);
             input.setAttribute('aria-label', def[3][i] + ' · ' + value(values[0]));
             td.replaceChildren(input);

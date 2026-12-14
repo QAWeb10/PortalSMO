@@ -274,6 +274,51 @@ section:has(#stock) th:nth-child(3), section:has(#stock) th:nth-child(4) { width
   #app .export-bar { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); padding:10px; }
   #app .export-bar strong { grid-column:1/-1; }
 }
+
+/* Mobile layout: independent of the export template. */
+@media (max-width: 800px) {
+  #app { padding: 8px; }
+  #app #report { padding: 8px; }
+  #app .panel { padding: 10px; }
+  #app .controls { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  #app .controls button { grid-column: 1/-1; }
+  #app .controls input, #app .controls select { width: 100%; min-width: 0; }
+  #app section { min-width: 0; overflow: visible; margin-bottom: 8px; }
+  #app section h2 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; padding: 8px; }
+  #app section h2 .source { font-size: 10px; margin-left: auto; }
+  #app section table, #app section tbody { display: block; width: 100%; min-width: 0; }
+  #app section thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+  #app section tbody tr { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px 10px; padding: 8px; border-bottom: 1px solid #385367; }
+  #app section tbody td { display: block; min-width: 0; width: auto; padding: 0; border: 0; overflow-wrap: anywhere; }
+  #app section tbody td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; color: #b9cfdf; margin-bottom: 3px; }
+  #app section.automatic tbody td { font-size: 13px; }
+  #app section.manual tbody td[contenteditable=true] { padding: 7px; min-height: 44px; }
+  #app section tbody td select, #app section tbody td input { width: 100%; min-width: 0; max-width: 100%; min-height: 44px; padding: 6px; box-sizing: border-box; }
+  #app section tbody td.edit { grid-column: 1/-1; text-align: right; }
+  #app section tbody td.edit button { min-height: 32px; }
+  #app #stock tr { grid-template-columns: minmax(0,1fr) minmax(76px,28%); gap: 2px 8px; padding: 8px; align-items: center; }
+  #app #stock td { padding: 0; }
+  #app #stock td:nth-child(1) { grid-column: 1; grid-row: 1; font-size: 13px; }
+  #app #stock td:nth-child(2) { grid-column: 1; grid-row: 2; font-size: 11px; }
+  #app #stock td:nth-child(3) { grid-column: 1; grid-row: 3; font-size: 11px; }
+  #app #stock td:nth-child(4) { grid-column: 2; grid-row: 1/4; }
+  #app #stock td:nth-child(1)::before, #app #stock td:nth-child(2)::before { content: none; }
+  #app #stock td:nth-child(3)::before { display: inline; content: 'Reorden: '; }
+  #app #stock td:nth-child(4)::before { font-size: 10px; }
+  #app #stockEvidence { padding: 8px; }
+  #app #stockEvidence .actions button { flex: 0 1 auto; }
+  #app #lot tr td:nth-child(1) { grid-column: 1; grid-row: 1; }
+  #app #lot tr td:nth-child(4) { grid-column: 2; grid-row: 1; }
+  #app #lot tr td:nth-child(2) { grid-column: 1; grid-row: 2; }
+  #app #lot tr td:nth-child(3) { grid-column: 2; grid-row: 2; }
+  #app #lot tr td.edit { grid-row: 3; }
+  #app #comments { min-height: 80px; padding: 8px; }
+  #app .export-bar button { width: 100%; min-width: 0; font-size: 12px; }
+}
+@media (max-width: 380px) {
+  #app .controls { grid-template-columns: minmax(0,1fr); }
+}
+
 </style>
  </head>
  <body>
@@ -413,7 +458,7 @@ section:has(#stock) th:nth-child(3), section:has(#stock) th:nth-child(4) { width
    <textarea hidden="" id="fallback" readonly="" style="width:100%;height:180px"></textarea>
   <div id="notice" role="status" aria-live="polite" hidden><span id="noticeText"></span><button id="noticeClose" aria-label="Cerrar aviso">×</button></div>
   </main>
-  <script src="cierre-turno.js?v=13">
+  <script src="cierre-turno.js?v=14">
   </script>
  </body>
 </html>
