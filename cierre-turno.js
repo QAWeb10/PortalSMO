@@ -50,14 +50,31 @@ const qaUsers = [
 ];
 const manual = new Set(['medical', 'maquila', 'lot']);
 let stream = null;
+let photoStamp = "";
 let consulted = false, busy = false, photoReady = false, session = {};
 const value = v => v == null ? '' : Array.isArray(v) ? v.map(value).join(' · ') : typeof v === 'object' ? JSON.stringify(v) : String(v);
+function cellValue(cell) {
+    const field = cell.querySelector('input, select');
+    return field ? field.value.trim() : cell.textContent.trim();
+}
 function add(id, values = []) {
     const def = defs.find(x => x[0] === id), tr = $(id).insertRow();
     def[3].forEach((_, i) => {
         const td = tr.insertCell();
         td.textContent = value(values[i]);
-        if (id === 'lot' && (i === 0 || i === 3)) {
+        td.dataset.label = def[3][i];
+        if (id === 'stock' && (i === 3 || (i === 2 && isAdmin()))) {
+            const input = document.createElement('input');
+            input.type = 'number';
+            input.inputMode = 'decimal';
+            input.min = '0';
+            input.step = 'any';
+            input.className = 'stock-input';
+            input.placeholder = 'Cantidad';
+            input.value = value(values[i]);
+            input.setAttribute('aria-label', def[3][i] + ' · ' + value(values[0]));
+            td.replaceChildren(input);
+        } else if (id === 'lot' && (i === 0 || i === 3)) {
             const select = document.createElement('select');
             const options = i === 0 ? ['C108', 'B777'] : ['Recibo', 'CRyD'];
             for (const option of options) {
@@ -89,7 +106,7 @@ function add(id, values = []) {
     }
 }
 function colorStock(tr) { const td = tr.cells[3]; if (!td)
-    return; const s = td.textContent.trim(); td.className = s !== '' && Number.isFinite(Number(s)) ? ((Number(s) === 0 || Number(s) < Number(tr.cells[2].textContent)) ? 'low' : 'ok') : ''; }
+    return; const s = cellValue(td); td.className = s !== '' && Number.isFinite(Number(s)) ? ((Number(s) === 0 || Number(s) < Number(cellValue(tr.cells[2]))) ? 'low' : 'ok') : ''; }
 function setup() {
     for (const [id, side, title, cols, cls] of defs) {
         const sec = document.createElement('section');
@@ -136,9 +153,10 @@ function setup() {
         const group = ['done','pending','reject','repair'].includes(id) ? 'shipping' : ['receipt','incident','collapse','alerts','totals'].includes(id) ? 'receiving' : id === 'stock' ? 'supplies' : id === 'lot' ? 'lotPanel' : 'extra';
         $(group).append(sec);
     }
+    $('stock').closest('section').append($('evidence'));
     stock.forEach(r => add('stock', [...r, '']));
     [['C108', '', '', 'RECIBO'], ['C108', '', '', 'CRYD'], ['B777', '', '', 'RECIBO'], ['B777', '', '', 'CRYD']].forEach(r => add('lot', r));
-    for (const [k, v] of Object.entries({ 'Analista': session.nombre || localStorage.getItem('usuarioPortal'), 'Fecha': '', 'Cuadrilla': session.cuadrilla, 'Turno': session.turno })) {
+    for (const [k, v] of Object.entries({ 'Analista': session.nombre || localStorage.getItem('usuarioPortal'), 'Fecha': '', 'Cuadrilla': session.cuadrilla, 'Turno': session.turno, 'Área': '' })) {
         const l = document.createElement('label');
         l.textContent = k;
         const span = document.createElement('span');
@@ -228,7 +246,7 @@ async function load() {
         const ops = ar.filter(r => String(r.area).toUpperCase() === 'OPERACIONES').length, qa = ar.filter(r => String(r.area).toUpperCase() === 'CALIDAD').length;
         replace('totals', [[ops, qa, ar.length - ops - qa, ar.length, '—']]);
         consulted = true;
-        $('status').textContent = 'Consulta completa. Los bloques automáticos son de solo lectura. Completa los bloques manuales y los insumos.';
+        $('status').textContent = 'Consulta completa. Los bloques automáticos son de solo lectura. Completa los campos manuales que correspondan al área.';
     }
     catch (e) {
         $('status').textContent = 'Consulta incompleta: ' + e.message + '\nConsulta pendiente de completar.';
@@ -241,24 +259,59 @@ async function load() {
         $('load').disabled = false;
     }
 }
+const areaValue = () => $('workArea').value;
+const includesStock = () => ['RECIBO', 'AMBAS'].includes(areaValue());
+const shippingIds = new Set(['done', 'pending', 'reject', 'repair']);
+const receivingIds = new Set(['receipt', 'incident', 'collapse']);
+function includeBlock(id) {
+    if (id === 'stock') return includesStock();
+    if (shippingIds.has(id)) return areaValue() !== 'RECIBO';
+    if (receivingIds.has(id)) return areaValue() !== 'EMBARQUE';
+    return true;
+}
+function applyArea() {
+    $('supplies').hidden = !includesStock();
+    $('evidence').hidden = !includesStock();
+    $('shipping').hidden = areaValue() === 'RECIBO';
+    $('shipping').parentElement.hidden = $('shipping').hidden;
+    document.querySelector('#app .columns').classList.toggle('single-area', areaValue() === 'RECIBO');
+    $('stockShortcut').hidden = !includesStock();
+    for (const id of receivingIds) $(id).closest('section').hidden = !includeBlock(id);
+    for (const id of [...shippingIds, ...receivingIds]) {
+        const kpi = $('kpi-' + id);
+        if (kpi) kpi.closest('.summary-card').hidden = !includeBlock(id);
+    }
+    $('supplies').parentElement.style.gridTemplateColumns = includesStock() ? '' : '1fr';
+    $('meta').querySelector('[data-key="Área"]').textContent = areaValue() || '—';
+}
 function ready(kind) {
     if (isAdmin()) return true;
+    if (!areaValue()) {
+        notify("Selecciona el área de trabajo.");
+        return false;
+    }
     if (!consulted || busy) {
     notify('Consulta primero el turno completo.');
     return false;
 }
+if (!includesStock()) return true;
 if (!photoReady) {
+    applyArea();
+    $('evidence').scrollIntoView({block:'center'});
     notify('Captura una foto de insumos con la cámara.');
     return false;
 } for (const tr of $('stock').rows) {
-    const s = tr.cells[3].textContent.trim();
+    const s = cellValue(tr.cells[3]);
     if (!s || !Number.isFinite(Number(s)) || Number(s) < 0) {
+        applyArea();
+        tr.scrollIntoView({block:'center'});
+        tr.cells[3].querySelector('input').focus();
         notify('Completa todos los stocks con números no negativos.');
         return false;
     }
 } return true; }
 function isPreliminary() {
-    return !consulted || busy || !photoReady || [...$('stock').rows].some(r => !r.cells[3].textContent.trim() || !Number.isFinite(Number(r.cells[3].textContent)) || Number(r.cells[3].textContent) < 0);
+    return !consulted || busy || !photoReady || [...$('stock').rows].some(r => !cellValue(r.cells[3]) || !Number.isFinite(Number(cellValue(r.cells[3]))) || Number(cellValue(r.cells[3])) < 0);
 }
 function invalidate() {
     consulted = false;
@@ -271,7 +324,7 @@ function invalidate() {
     if (isAdmin()) $('meta').querySelector('[data-key=Analista]').textContent = $('analyst').value === '*' ? 'Todos los analistas' : $('analyst').value;
     $('meta').querySelector('[data-key=Fecha]').textContent = $('start').value.slice(0,10);
 }
-function reportText() { const meta = [...$('meta').querySelectorAll('[data-key]')].map(e => e.dataset.key + ': ' + e.textContent).join('\n'); return '*CIERRE DE TURNO*\n' + meta + '\nPeriodo: ' + $('start').value + ' — ' + $('end').value + '\n' + defs.map(([id, , title, cols]) => '\n*' + title.toUpperCase() + '*\n' + ([...$(id).rows].map(r => [...r.cells].slice(0, cols.length).map((c, i) => cols[i] + ': ' + (c.querySelector('select')?.value || c.textContent.trim())).join(' | ')).join('\n') || (!consulted && !manual.has(id) && id !== 'stock' ? 'Pendiente de consulta' : 'Sin registros capturados'))).join('\n') + '\n*Comentarios y seguimientos puntuales*\n' + ($('comments').innerText.trim() || 'Sin comentarios') + '\nEvidencia de insumos: ' + (photoReady ? 'capturada' : 'no capturada'); }
+function reportText() { const meta = [...$('meta').querySelectorAll('[data-key]')].map(e => e.dataset.key + ': ' + e.textContent).join('\n'); return '*CIERRE DE TURNO*\n' + meta + '\nPeriodo: ' + $('start').value + ' — ' + $('end').value + '\n' + defs.filter(([id]) => includeBlock(id)).map(([id, , title, cols]) => '\n*' + title.toUpperCase() + '*\n' + ([...$(id).rows].map(r => [...r.cells].slice(0, cols.length).map((c, i) => cols[i] + ': ' + cellValue(c)).join(' | ')).join('\n') || (!consulted && !manual.has(id) && id !== 'stock' ? 'Pendiente de consulta' : 'Sin registros capturados'))).join('\n') + '\n*Comentarios y seguimientos puntuales*\n' + ($('comments').innerText.trim() || 'Sin comentarios') + (includesStock() ? '\nEvidencia de insumos: ' + (photoReady ? 'capturada · ' + photoStamp : 'no capturada') : ''); }
 async function capture() {
     const root = document.createElement('div');
     root.style.cssText = 'position:absolute;left:-10000px;top:0;width:816px;padding:26px;box-sizing:border-box;background:white;color:#172536;font:11px Arial,sans-serif;';
@@ -297,10 +350,11 @@ async function capture() {
     }
     const blocks = [];
     function section(id, parent) {
+        if (!includeBlock(id)) return;
         const [, , title, cols] = defs.find(d => d[0] === id);
         const box = el('div', parent, null, 'margin-bottom:6px;min-width:0;');
         el('div', box, title, 'background:#ffcc00;padding:4px 5px;font-weight:bold;');
-        const rows = [...$(id).rows].map(r => [...r.cells].slice(0, cols.length).map(c => c.querySelector('select')?.value ?? c.textContent.trim()));
+        const rows = [...$(id).rows].map(r => [...r.cells].slice(0, cols.length).map(c => cellValue(c)));
         if (!rows.length) {
             el('div', box, !consulted && !manual.has(id) && id !== 'stock' ? 'Pendiente de consulta' : 'Sin registros', 'padding:4px 5px;background:#f2f4f6;color:#536171;');
             return;
@@ -319,8 +373,27 @@ async function capture() {
                 el(index ? 'td' : 'th', tr, v || '—', 'border:1px solid #cbd3dc;padding:3px 4px;text-align:left;vertical-align:top;overflow-wrap:anywhere;background:'+bg+';');
             });
         }
+        if (id === 'stock') {
+            const evidence = el('div', box, null, 'padding:5px;border:1px solid #cbd3dc;');
+            el('div', evidence, 'Evidencia de insumos', 'font-weight:bold;margin-bottom:4px;');
+            if (photoReady) {
+                const img = el('img', evidence, null, 'display:block;width:100%;max-height:220px;object-fit:contain;');
+                img.src = $('preview').src;
+            } else {
+                el('div', evidence, 'No capturada', 'color:#536171;');
+            }
+        }
     }
     function pair(left,right,ratio='1fr 1fr') {
+        left = left.filter(includeBlock);
+        right = right.filter(includeBlock);
+        if (!left.length && !right.length) return;
+        if (!left.length || !right.length) {
+            const row = el('div', root);
+            [...left, ...right].forEach(id => section(id, row));
+            blocks.push(row);
+            return;
+        }
         const row = el('div', root, null, 'display:grid;grid-template-columns:'+ratio+';gap:8px;align-items:start;');
         const a = el('div',row), b = el('div',row);
         left.forEach(id=>section(id,a)); right.forEach(id=>section(id,b));
@@ -333,18 +406,9 @@ async function capture() {
     el('div',comments,'Comentarios y seguimientos puntuales','background:#ffcc00;padding:4px 5px;font-weight:bold;');
     el('div',comments,$('comments').innerText.trim() || 'Sin comentarios','padding:6px;border:1px solid #cbd3dc;white-space:pre-wrap;overflow-wrap:anywhere;');
     blocks.push(comments);
-    const evidence = el('div',root,null,'margin-top:7px;');
-    el('div',evidence,'Evidencia de insumos','font-weight:bold;margin-bottom:4px;');
-    if (photoReady) {
-        const img = el('img',evidence,null,'display:block;max-width:100%;max-height:220px;object-fit:contain;');
-        img.src = $('preview').src;
-    } else {
-        el('div',evidence,'No capturada','color:#536171;');
-    }
-    blocks.push(evidence);
     document.body.appendChild(root);
     try {
-        await Promise.all([...root.querySelectorAll('img')].map(img => img.decode()));
+        await Promise.all([...root.querySelectorAll('img')].map(img => typeof img.decode === 'function' ? img.decode() : Promise.resolve()));
         const canvas = await html2canvas(root,{scale:2,backgroundColor:'#ffffff',windowWidth:1000});
         const top = root.getBoundingClientRect().top;
         canvas.reportBreaks = blocks.map(block => Math.round((block.getBoundingClientRect().top-top)*2));
@@ -416,28 +480,141 @@ catch (e) {
         $('analyst').value = self;
         $('analyst').onchange = () => { invalidate(); load(); };
     }
+    applyArea();
+    const syncArea = () => {
+        if (!includesStock()) stopCamera();
+        applyArea();
+    };
+    $('workArea').addEventListener('change', syncArea);
+    $('workArea').addEventListener('input', syncArea);
+    window.addEventListener('pageshow', syncArea);
+    $('goStock').onclick = () => {
+        applyArea();
+        $('supplies').scrollIntoView({block:'start', behavior:'smooth'});
+    };
     $('app').hidden = false;
     $('load').onclick = load;
     for (const id of ['start', 'end'])
         $(id).onchange = () => { invalidate(); $('status').textContent = 'Periodo modificado. Consulta nuevamente.'; };
-    $('camera').onclick = async () => { try {
-        if (!navigator.mediaDevices?.getUserMedia)
-            throw Error('La cámara requiere HTTPS y un navegador compatible.');
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
-        $('video').srcObject = stream;
-        $('video').hidden = false;
-        $('snap').hidden = false;
-        $('stop').hidden = false;
-        $('camera').disabled = true;
-        $('cameraStatus').textContent = '';
+    let cameraAttempt = 0;
+    const video = $('video');
+    const cameraStatus = $('cameraStatus');
+    function stopCamera() {
+        cameraAttempt++;
+        if (stream) stream.getTracks().forEach(track => track.stop());
+        stream = null;
+        video.pause();
+        video.srcObject = null;
+        video.hidden = true;
+        $('snap').hidden = true;
+        $('snap').disabled = true;
+        $('stop').hidden = true;
+        $('camera').disabled = false;
     }
-    catch (e) {
-        $('cameraStatus').textContent = 'No se pudo abrir la cámara: ' + e.message;
-    } };
-    function stopCamera() { stream?.getTracks().forEach(t => t.stop()); stream = null; $('video').srcObject = null; $('video').hidden = true; $('snap').hidden = true; $('stop').hidden = true; $('camera').disabled = false; }
-    $('stop').onclick = stopCamera;
-    $('snap').onclick = () => { const v = $('video'); if (!v.videoWidth)
-        return; const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0); $('preview').src = c.toDataURL('image/jpeg', .9); $('preview').hidden = false; photoReady = true; $('cameraStatus').textContent = 'Fotografía capturada.'; stopCamera(); };
+    function updateCaptureButton() {
+        $('snap').disabled = !(stream && video.readyState >= 2 && video.videoWidth && video.videoHeight);
+    }
+    video.addEventListener('loadeddata', updateCaptureButton);
+    video.addEventListener('playing', updateCaptureButton);
+    video.addEventListener('resize', updateCaptureButton);
+    $('camera').onclick = async () => {
+        if (!includesStock()) return;
+        stopCamera();
+        const attempt = cameraAttempt;
+        $('camera').disabled = true;
+        $('stop').hidden = false;
+        cameraStatus.textContent = 'Solicitando acceso a la cámara…';
+        try {
+            if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                throw new Error('Abre el portal mediante HTTPS en Safari o Chrome, fuera de otras aplicaciones.');
+            }
+            let acquired;
+            try {
+                acquired = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 960 } },
+                    audio: false
+                });
+            } catch (error) {
+                if (!['OverconstrainedError', 'NotFoundError', 'TypeError'].includes(error.name)) throw error;
+                if (attempt !== cameraAttempt) return;
+                acquired = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+            }
+            if (attempt !== cameraAttempt || !includesStock()) {
+                acquired.getTracks().forEach(track => track.stop());
+                return;
+            }
+            stream = acquired;
+            video.muted = true;
+            video.playsInline = true;
+            video.hidden = false;
+            video.srcObject = stream;
+            $('snap').hidden = false;
+            cameraStatus.textContent = 'Preparando cámara…';
+            let timeout;
+            try {
+                await Promise.race([
+                    video.play(),
+                    new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('La cámara tardó demasiado en iniciar. Intenta nuevamente.')), 12000); })
+                ]);
+            } finally { clearTimeout(timeout); }
+            if (attempt !== cameraAttempt) return;
+            updateCaptureButton();
+            cameraStatus.textContent = 'Encuadra los insumos y pulsa Tomar foto.';
+            for (const track of stream.getVideoTracks()) {
+                track.addEventListener('ended', () => {
+                    if (attempt !== cameraAttempt) return;
+                    stopCamera();
+                    cameraStatus.textContent = 'La cámara se desconectó. Pulsa Abrir cámara para reintentar.';
+                });
+            }
+        } catch (error) {
+            if (attempt !== cameraAttempt) return;
+            stopCamera();
+            const messages = {
+                NotAllowedError: 'Permite el acceso a la cámara en los ajustes del navegador y vuelve a intentar.',
+                NotReadableError: 'La cámara está ocupada o no disponible. Cierra otras aplicaciones que la utilicen.',
+                NotFoundError: 'No se encontró una cámara disponible.'
+            };
+            cameraStatus.textContent = messages[error.name] || error.message || 'No se pudo abrir la cámara.';
+        }
+    };
+    $('stop').onclick = () => {
+        stopCamera();
+        cameraStatus.textContent = photoReady ? 'Fotografía capturada · ' + photoStamp : 'Captura cancelada. Puedes abrir la cámara nuevamente.';
+    };
+    $('snap').onclick = () => {
+        if (!includesStock() || !stream || video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
+            cameraStatus.textContent = 'La cámara aún no está lista. Espera un momento.';
+            return;
+        }
+        try {
+            const c = document.createElement('canvas');
+            const scale = Math.min(1, 1600 / Math.max(video.videoWidth, video.videoHeight));
+            c.width = Math.round(video.videoWidth * scale);
+            c.height = Math.round(video.videoHeight * scale);
+            const ctx = c.getContext('2d');
+            ctx.drawImage(video, 0, 0, c.width, c.height);
+            const stamp = new Date().toLocaleString('es-MX', { hour12: false });
+            const font = Math.max(16, Math.round(c.width / 48));
+            ctx.fillStyle = 'rgba(0,0,0,0.78)';
+            ctx.fillRect(0, c.height - font * 3.2, c.width, font * 3.2);
+            ctx.fillStyle = '#fff';
+            ctx.font = font + 'px Arial';
+            ctx.fillText('QA | SMO · ' + stamp, font / 2, c.height - font * 1.9, c.width - font);
+            ctx.fillText('Capturó: ' + (session.nombre || localStorage.getItem('usuarioPortal') || ''), font / 2, c.height - font * 0.55, c.width - font);
+            const image = c.toDataURL('image/jpeg', 0.9);
+            if (!image.startsWith('data:image/jpeg')) throw new Error('No se pudo guardar la fotografía.');
+            $('preview').src = image;
+            $('preview').hidden = false;
+            photoStamp = stamp;
+            photoReady = true;
+            $('camera').textContent = 'Volver a tomar foto';
+            stopCamera();
+            cameraStatus.textContent = 'Fotografía capturada · ' + photoStamp;
+        } catch (error) {
+            cameraStatus.textContent = 'No se pudo capturar la foto. Intenta nuevamente. ' + error.message;
+        }
+    };
     window.addEventListener('pagehide', stopCamera);
     $('pdf').onclick = () => output('pdf');
     $('png').onclick = () => output('png');

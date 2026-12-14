@@ -223,6 +223,57 @@ section:has(#stock) th:nth-child(3), section:has(#stock) th:nth-child(4) { width
 #stockEvidence .photo { display: block; width: 100%; max-width: 100%; height: auto; max-height: 320px; object-fit: contain; border-radius: 8px; background: #091b2b; }
 #cameraStatus { margin: 8px 0; font-size: 12px; overflow-wrap: anywhere; }
 #stockEvidence .actions { margin: 6px 0; }
+
+/* Captura móvil: independiente de la plantilla de exportación. */
+#app #stockShortcut { flex: 1 1 100%; }
+#app #stockShortcut button { background:#174667; border:1px solid #65b9ef; }
+#app .stock-input { width:100%; min-width:0; font-size:16px; padding:9px; }
+#app #stock td.low .stock-input { background:#542c39; color:#ffd0d0; }
+#app #stock td.ok .stock-input { background:#174635; color:#b9f6d0; }
+#app #supplies { scroll-margin-top:12px; }
+#app .columns { grid-template-columns:repeat(2,minmax(0,1fr)); }
+#app .columns.single-area { grid-template-columns:minmax(0,1fr); }
+#app #evidence { padding:0; }
+#app #stockEvidence { background:#10283f; }
+#app #notice { z-index:1000; }
+@media(max-width:800px) {
+  body { background-attachment:scroll; }
+  header { padding:10px 12px; }
+  #app { padding:10px; width:100%; min-width:0; }
+  #app .panel { display:block; padding:12px; }
+  #app .controls { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; }
+  #app .controls label { max-width:none; min-width:0; }
+  #app input, #app select, #app [contenteditable=true] { font-size:16px; }
+  #app .controls input, #app .controls select { min-height:44px; max-width:100%; }
+  #app button { min-height:42px; }
+  #app #stockShortcut { margin-top:10px; }
+  #app #stockShortcut button { width:100%; }
+  #app #status { padding-top:8px; }
+  #app .summary { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+  #app .summary-card { display:flex; padding:8px; min-width:0; }
+  #app .summary-card strong { font-size:20px; }
+  #app #report { padding:10px; }
+  #app .meta { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  #app .meta span { overflow-wrap:anywhere; }
+  #app .columns, #app #extra, #app .inventory-grid { grid-template-columns:minmax(0,1fr); gap:8px; }
+  #app #supplies, #app #lotPanel { width:100%; min-width:0; }
+  #app #supplies section { overflow:visible; }
+  #app #supplies table, #app #supplies tbody { display:block; width:100%; min-width:0; }
+  #app #supplies thead { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); }
+  #app #stock tr { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:5px 10px; padding:10px; border-bottom:1px solid #526b80; }
+  #app #stock td { display:block; min-width:0; width:auto; padding:4px; border:0; }
+  #app #stock td:nth-child(1), #app #stock td:nth-child(2) { grid-column:1/-1; }
+  #app #stock td:nth-child(1) { font-weight:700; }
+  #app #stock td:nth-child(2) { color:#c4d5e4; font-size:12px; }
+  #app #stock td:nth-child(3)::before, #app #stock td:nth-child(4)::before { content:attr(data-label); display:block; font-size:11px; color:#c4d5e4; margin-bottom:5px; }
+  #app #stockEvidence .actions { display:flex; flex-wrap:wrap; }
+  #app #stockEvidence .actions button { flex:1 1 110px; }
+  #app #stockEvidence .photo { max-height:260px; }
+  #app section:not(:has(#stock)) table { min-width:0; }
+  #app section:not(:has(#stock)) td, #app section:not(:has(#stock)) th { padding:6px; }
+  #app .export-bar { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); padding:10px; }
+  #app .export-bar strong { grid-column:1/-1; }
+}
 </style>
  </head>
  <body>
@@ -254,6 +305,7 @@ section:has(#stock) th:nth-child(3), section:has(#stock) th:nth-child(4) { width
       Consultar actividad
      </button>
     </div>
+    <div id="stockShortcut" hidden><button type="button" id="goStock">Capturar insumos y fotografía</button></div>
     <div id="status" role="status">
      Selecciona el intervalo y consulta los registros.
     </div>
@@ -361,7 +413,7 @@ section:has(#stock) th:nth-child(3), section:has(#stock) th:nth-child(4) { width
    <textarea hidden="" id="fallback" readonly="" style="width:100%;height:180px"></textarea>
   <div id="notice" role="status" aria-live="polite" hidden><span id="noticeText"></span><button id="noticeClose" aria-label="Cerrar aviso">×</button></div>
   </main>
-  <script src="cierre-turno.js?v=12">
+  <script src="cierre-turno.js?v=13">
   </script>
  </body>
 </html>
