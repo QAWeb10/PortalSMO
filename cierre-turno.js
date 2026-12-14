@@ -52,10 +52,35 @@ const manual = new Set(['medical', 'maquila', 'lot']);
 let stream = null;
 let photoStamp = "";
 let consulted = false, busy = false, photoReady = false, session = {};
-const value = v => v == null ? '' : Array.isArray(v) ? v.map(value).join(' · ') : typeof v === 'object' ? JSON.stringify(v) : String(v);
+// Convert structured database values into readable report text, never raw JSON.
+function value(v, depth = 0) {
+    if (v == null || depth > 12) return '';
+    if (typeof v === 'string') {
+        const t = v.trim();
+        if (/^[{\[]/.test(t)) {
+            try { return value(JSON.parse(t), depth + 1); } catch { return 'Dato estructurado no legible'; }
+        }
+        return t;
+    }
+    if (Array.isArray(v)) return v.map(x => value(x, depth + 1)).filter(Boolean).join(' · ');
+    if (typeof v !== 'object') return String(v);
+    const labels = {tipo:'Tipo', motivo:'Motivo', descripcion:'Descripción', detalle:'Detalle', hallazgo:'Hallazgo', clasificacion:'Clasificación', lpn:'LPN', gcas:'GCAS', lote:'Lote', unidad:'Unidad', cantidad:'Cantidad', estatus:'Estatus'};
+    const ignored = new Set(['origen_registro','auditoria_folio','id','created_at','updated_at']);
+    return Object.entries(v).filter(([k]) => !ignored.has(k)).map(([k,x]) => {
+        const t = value(x, depth + 1);
+        if (!t) return '';
+        return (labels[k] || k.replace(/_/g,' ')) + ': ' + t;
+    }).filter(Boolean).join(' / ');
+}
+const operationsLabel = 'ALERTAS ENTREGADAS POR OPERACIONES';
+function operationsValue() {
+    const field = $('operationsDelivered');
+    return field.value !== '' && field.validity.valid ? field.value : '—';
+}
+
 function cellValue(cell) {
     const field = cell.querySelector('input, select');
-    return field ? field.value.trim() : cell.textContent.trim();
+    return field ? field.value.trim() : value(cell.textContent.trim());
 }
 function add(id, values = []) {
     const def = defs.find(x => x[0] === id), tr = $(id).insertRow();
@@ -151,6 +176,20 @@ function setup() {
             sec.append(b);
         }
         const group = ['done','pending','reject','repair'].includes(id) ? 'shipping' : ['receipt','incident','collapse','alerts','totals'].includes(id) ? 'receiving' : id === 'stock' ? 'supplies' : id === 'lot' ? 'lotPanel' : 'extra';
+        if (id === 'alerts') {
+            const label = document.createElement('label');
+            label.className = 'operations-delivered';
+            label.textContent = operationsLabel + ':';
+            const input = document.createElement('input');
+            input.id = 'operationsDelivered';
+            input.type = 'number';
+            input.min = '0';
+            input.step = '1';
+            input.inputMode = 'numeric';
+            input.placeholder = '—';
+            label.append(input);
+            sec.append(label);
+        }
         $(group).append(sec);
     }
     $('stock').closest('section').append($('evidence'));
@@ -160,13 +199,20 @@ function setup() {
         const l = document.createElement('label');
         l.textContent = k;
         const span = document.createElement('span');
-        span.contentEditable = (isAdmin() && ['Cuadrilla','Turno'].includes(k)) ? 'true' : 'false';
+        span.contentEditable = (isAdmin() && ['Cuadrilla'].includes(k)) ? 'true' : 'false';
         span.dataset.placeholder = 'Escribir ' + k.toLowerCase();
         span.textContent = v || '';
         span.dataset.key = k;
         l.append(span);
         $('meta').append(l);
     }
+    const shift = $('shift');
+    const initial = String(session.turno || '').trim().toUpperCase().replace(/°/g, '').replace(/º/g, '');
+    const match = [...shift.options].find(o => o.value.toUpperCase().replace(/°/g, '') === initial);
+    shift.value = match ? match.value : '';
+    const syncShift = () => { $('meta').querySelector('[data-key="Turno"]').textContent = shift.value || '—'; };
+    shift.addEventListener('change', syncShift);
+    syncShift();
     const now = new Date(), from = new Date(now);
     from.setHours(0, 0, 0, 0);
     const local = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
@@ -285,6 +331,8 @@ function applyArea() {
 }
 function ready(kind) {
     if (isAdmin()) return true;
+    if (!$('shift').value) { notify('Selecciona el turno.'); $('shift').focus(); return false; }
+    if (!$('operationsDelivered').validity.valid) { notify('Ingresa una cantidad entera no negativa de alertas entregadas.'); return false; }
     if (!areaValue()) {
         notify("Selecciona el área de trabajo.");
         return false;
@@ -323,7 +371,7 @@ function invalidate() {
     if (isAdmin()) $('meta').querySelector('[data-key=Analista]').textContent = $('analyst').value === '*' ? 'Todos los analistas' : $('analyst').value;
     $('meta').querySelector('[data-key=Fecha]').textContent = $('start').value.slice(0,10);
 }
-function reportText() { const meta = [...$('meta').querySelectorAll('[data-key]')].map(e => e.dataset.key + ': ' + e.textContent).join('\n'); return '*CIERRE DE TURNO*\n' + meta + '\nPeriodo: ' + $('start').value + ' — ' + $('end').value + '\n' + defs.filter(([id]) => includeBlock(id)).map(([id, , title, cols]) => '\n*' + title.toUpperCase() + '*\n' + ([...$(id).rows].map(r => [...r.cells].slice(0, cols.length).map((c, i) => cols[i] + ': ' + cellValue(c)).join(' | ')).join('\n') || (!consulted && !manual.has(id) && id !== 'stock' ? 'Pendiente de consulta' : 'Sin registros capturados'))).join('\n') + '\n*Comentarios y seguimientos puntuales*\n' + ($('comments').innerText.trim() || 'Sin comentarios') + (includesStock() ? '\nEvidencia de insumos: ' + (photoReady ? 'capturada · ' + photoStamp : 'no capturada') : ''); }
+function reportText() { const meta = [...$('meta').querySelectorAll('[data-key]')].map(e => e.dataset.key + ': ' + e.textContent).join('\n'); return '*CIERRE DE TURNO*\n' + meta + '\nPeriodo: ' + $('start').value + ' — ' + $('end').value + '\n' + defs.filter(([id]) => includeBlock(id)).map(([id, , title, cols]) => '\n*' + title.toUpperCase() + '*\n' + ([...$(id).rows].map(r => [...r.cells].slice(0, cols.length).map((c, i) => cols[i] + ': ' + cellValue(c)).join(' | ')).join('\n') || (!consulted && !manual.has(id) && id !== 'stock' ? 'Pendiente de consulta' : 'Sin registros capturados'))).join('\n') + '\n' + operationsLabel + ': ' + operationsValue() + '\n*Comentarios y seguimientos puntuales*\n' + ($('comments').innerText.trim() || 'Sin comentarios') + (includesStock() ? '\nEvidencia de insumos: ' + (photoReady ? 'capturada · ' + photoStamp : 'no capturada') : ''); }
 async function capture() {
     const root = document.createElement('div');
     root.style.cssText = 'position:absolute;left:-10000px;top:0;width:816px;padding:26px;box-sizing:border-box;background:white;color:#172536;font:11px Arial,sans-serif;';
@@ -353,6 +401,7 @@ async function capture() {
         const [, , title, cols] = defs.find(d => d[0] === id);
         const box = el('div', parent, null, 'margin-bottom:6px;min-width:0;');
         el('div', box, title, 'background:#ffcc00;padding:4px 5px;font-weight:bold;');
+        if (id === 'alerts') el('div', box, operationsLabel + ': ' + operationsValue(), 'padding:5px;border:1px solid #cbd3dc;color:#172b40;font-weight:bold;');
         const rows = [...$(id).rows].map(r => [...r.cells].slice(0, cols.length).map(c => cellValue(c)));
         if (!rows.length) {
             el('div', box, !consulted && !manual.has(id) && id !== 'stock' ? 'Pendiente de consulta' : 'Sin registros', 'padding:4px 5px;background:#f2f4f6;color:#536171;');
@@ -369,7 +418,7 @@ async function capture() {
                 if (index && id === 'stock' && i === 3 && v !== '' && Number.isFinite(Number(v))) {
                     bg = Number(v) === 0 || (values[2] !== '' && Number(v) < Number(values[2])) ? '#ffc7ce' : '#c6efce';
                 }
-                el(index ? 'td' : 'th', tr, v || '—', 'border:1px solid #cbd3dc;padding:3px 4px;text-align:left;vertical-align:top;overflow-wrap:anywhere;background:'+bg+';');
+                el(index ? 'td' : 'th', tr, v || '—', 'border:1px solid #cbd3dc;padding:3px 4px;text-align:left;vertical-align:top;overflow-wrap:anywhere;color:#172b40;background:'+bg+';');
             });
         }
         if (id === 'stock') {
