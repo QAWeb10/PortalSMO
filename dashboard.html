@@ -11648,6 +11648,51 @@ html body.qa-smo-homologated .heat-cell.heat-4 {background:#a10a04!important;col
 html body.qa-smo-homologated .heat-cell {text-shadow:none!important;}
 html body.qa-smo-homologated main.wrap .qa-summary-pair .kpi-sub {font-size:11px!important;}
 html body.qa-smo-homologated .evidencias-sub {font-size:12px!important;color:#e2e8f0!important;}
+
+</style>
+<style id="qa-multi-checkbox-fix">
+/* Ajuste exclusivamente visual de las opciones de filtros multiples. */
+html body main.wrap > section.row-1 > .card:first-child .card-body .filtros-grid .multi-select .multi-dropdown {
+  overflow-x:hidden!important;
+  overflow-y:auto!important;
+}
+html body main.wrap > section.row-1 > .card:first-child .card-body .filtros-grid .multi-select .multi-dropdown label.multi-option {
+  display:flex!important;
+  flex-direction:row!important;
+  align-items:center!important;
+  justify-content:flex-start!important;
+  gap:8px!important;
+  width:100%!important;
+  min-height:30px!important;
+  margin:0!important;
+  padding:6px 5px!important;
+  font-size:11px!important;
+  line-height:1.35!important;
+  letter-spacing:normal!important;
+  text-align:left!important;
+}
+html body main.wrap > section.row-1 > .card:first-child .card-body .filtros-grid .multi-select .multi-dropdown label.multi-option input[type="checkbox"] {
+  appearance:auto!important;
+  flex:0 0 16px!important;
+  width:16px!important;
+  min-width:16px!important;
+  max-width:16px!important;
+  height:16px!important;
+  min-height:16px!important;
+  max-height:16px!important;
+  padding:0!important;
+  margin:0!important;
+  box-shadow:none!important;
+  cursor:pointer;
+}
+html body main.wrap > section.row-1 > .card:first-child .card-body .filtros-grid .multi-select .multi-dropdown label.multi-option span {
+  flex:1 1 auto;
+  min-width:0;
+  white-space:normal!important;
+  overflow-wrap:anywhere;
+  font-size:11px!important;
+  line-height:1.35!important;
+}
 </style>
 </body>
 </html>

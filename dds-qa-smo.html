@@ -3804,6 +3804,513 @@ async function deleteDay(day){
 function exportCSV(){
  if(!ddsCanEdit()) return;
 const ds=dates;const rows=[['Sección','Métrica','Unidad','Objetivo','Responsable',...ds]];for(const m of metrics)rows.push([m.section==='daily'?'Daily Metrics':'Weekly Metrics',m.name,m.units,m.target,m.owner,...ds.map(d=>m.values?.[d]??'')]);const csv='\\ufeff'+rows.map(row=>row.map(v=>\`"\${String(v??'').replace(/"/g,'""')}"\`).join(',')).join('\\r\\n');const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='DDS_QA_SMO_'+isoToday()+'.csv';a.click();URL.revokeObjectURL(a.href);}
+
+async function syncFelixDDS(){
+ if(!ddsCanEdit()) return;
+ const today=isoToday();
+ const shift=(day,n)=>{const d=new Date(day+'T12:00:00');d.setDate(d.getDate()+n);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');};
+ const yesterday=shift(today,-1), limit=shift(today,7);
+ const dateKey=d=>d&&!isNaN(d)?[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'):'';
+ const norm=v=>String(v??'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').trim().toLowerCase();
+ const sources=[];
+ const readAll=async(client,table,columns,order)=>{let rows=[];for(let i=0;;i+=500){const {data,error}=await client.from(table).select(columns).order(order).range(i,i+499);if(error)throw error;rows.push(...data);if(data.length<500)return rows;}};
+ const alertSource=async()=>{
+  const alertsClient=window.supabase.createClient('https://wpitemofrqzjcsetmmim.supabase.co','sb_publishable_lHlAJ8Q2lThBAd9oDy69cw_QkSTlJLu',{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+  const months=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+  const [year,month,day]=yesterday.split('-');
+  const fecha=day+'-'+months[Number(month)-1]+'-'+year.slice(-2);
+  const {count,error}=await alertsClient.from('Reportes').select('*',{count:'exact',head:true}).eq('fecha',fecha);
+  if(error)throw error;
+  if(!Number.isInteger(count))throw Error('No se pudo obtener el total de alertas');
+  return {'Alertas last 24 hrs':count};
+ };
+ const complaintsSource=async()=>{
+  if(!window.XLSX){
+   await new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    const timer=setTimeout(()=>{script.remove();reject(Error('Tiempo de espera de Excel'));},12000);
+    script.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+    script.onload=()=>{clearTimeout(timer);resolve();};
+    script.onerror=()=>{clearTimeout(timer);reject(Error('No se pudo cargar Excel'));};
+    document.head.appendChild(script);
+   });
+  }
+
+const REQUIRED_COLUMNS = [
+    "ID",
+    "FECHA DE QUEJA EN APP",
+    "MES",
+    "PRIORIDAD",
+    "Destino",
+    "Interna o externa",
+    "Desviación",
+    "SKU",
+    "CANT",
+    "UM",
+    "Fecha de embarque",
+    "UNIDAD DE ENVIO",
+    "PO",
+    "SOLICITUD",
+    "RECEPCIÓN",
+    "SOLICITUD2",
+    "Recepción2",
+    "TIEMPO EN APP",
+    "ESTATUS",
+    "¿Es atribuible?",
+    "COMENTARIOS"
+];
+function normalizeHeader(value){
+
+    return String(value ?? "")
+        .replace(/^\\uFEFF/,"")
+        .replace(/[\\u200B-\\u200D\\u2060]/g,"")
+        .replace(/\\u00A0/g," ")
+        .replace(/\\r/g," ")
+        .replace(/\\n/g," ")
+        .replace(/\\t/g," ")
+        .normalize("NFD")
+        .replace(/[\\u0300-\\u036f]/g,"")
+        .replace(/¿/g,"")
+        .replace(/\\?/g,"")
+        .replace(/\\s+/g," ")
+        .trim()
+        .toUpperCase();
+}
+function normalizeValue(value){
+
+    if(
+        value === null ||
+        value === undefined
+    ){
+        return "";
+    }
+
+    return String(value)
+        .replace(/\\u00A0/g," ")
+        .replace(/\\s+/g," ")
+        .trim();
+}
+function isBlank(value){
+
+    return normalizeValue(value) === "";
+}
+function findValidSheet(workbook){
+
+    for(
+        const sheetName of workbook.SheetNames
+    ){
+
+        const worksheet =
+            workbook.Sheets[
+                sheetName
+            ];
+
+        const matrix =
+            XLSX.utils.sheet_to_json(
+                worksheet,
+                {
+                    header:1,
+                    defval:"",
+                    raw:true
+                }
+            );
+
+        if(!matrix.length){
+            continue;
+        }
+
+        let headerIndex = -1;
+        let columnMap = {};
+
+        for(
+            let i=0;
+            i<Math.min(
+                matrix.length,
+                20
+            );
+            i++
+        ){
+
+            const headerRow =
+                matrix[i] || [];
+
+            const normalized = {};
+
+            headerRow.forEach(
+                (value,index) => {
+
+                    const key =
+                        normalizeHeader(
+                            value
+                        );
+
+                    if(key){
+                        normalized[key] =
+                            index;
+                    }
+                }
+            );
+
+            const requiredNormalized =
+                REQUIRED_COLUMNS.map(
+                    normalizeHeader
+                );
+
+            const complete =
+                requiredNormalized.every(
+                    col =>
+                        Object.prototype
+                            .hasOwnProperty
+                            .call(
+                                normalized,
+                                col
+                            )
+                );
+
+            if(complete){
+
+                headerIndex =
+                    i;
+
+                columnMap =
+                    normalized;
+
+                break;
+            }
+        }
+
+        if(headerIndex === -1){
+            continue;
+        }
+
+        const rows = [];
+
+        for(
+            let r=headerIndex+1;
+            r<matrix.length;
+            r++
+        ){
+
+            const sourceRow =
+                matrix[r] || [];
+
+            const output = {};
+
+            REQUIRED_COLUMNS.forEach(
+                column => {
+
+                    const normalizedColumn =
+                        normalizeHeader(
+                            column
+                        );
+
+                    const index =
+                        columnMap[
+                            normalizedColumn
+                        ];
+
+                    output[column] =
+                        index !== undefined
+                            ? sourceRow[index]
+                            : "";
+                }
+            );
+
+            const hasData =
+                REQUIRED_COLUMNS.some(
+                    column =>
+                        !isBlank(
+                            output[column]
+                        )
+                );
+
+            if(hasData){
+
+                rows.push(
+                    output
+                );
+            }
+        }
+
+        return {
+            sheetName,
+            rows
+        };
+    }
+
+    return null;
+}
+function groupRowsByID(rows){
+
+    const map =
+        new Map();
+
+    rows.forEach(
+        row => {
+
+            const rawID =
+                normalizeValue(
+                    row["ID"]
+                );
+
+            if(!rawID){
+                return;
+            }
+
+            const idKey =
+                normalizeID(
+                    rawID
+                );
+
+            if(!map.has(idKey)){
+
+                map.set(
+                    idKey,
+                    {
+                        ...row,
+                        ID:rawID
+                    }
+                );
+
+            }else{
+
+                const existing =
+                    map.get(
+                        idKey
+                    );
+
+                REQUIRED_COLUMNS.forEach(
+                    column => {
+
+                        if(
+                            isBlank(
+                                existing[column]
+                            ) &&
+                            !isBlank(
+                                row[column]
+                            )
+                        ){
+
+                            existing[column] =
+                                row[column];
+                        }
+                    }
+                );
+            }
+        }
+    );
+
+    return Array.from(
+        map.values()
+    );
+}
+function normalizeID(value){
+
+    return normalizeValue(
+        value
+    ).toUpperCase();
+}
+function normalizedStatus(value){
+
+    return normalizeValue(
+        value
+    )
+    .normalize("NFD")
+    .replace(
+        /[\\u0300-\\u036f]/g,
+        ""
+    )
+    .toUpperCase();
+}
+function isPendingForDueList(row){
+
+    if(!row){
+        return false;
+    }
+
+    const status =
+        normalizedStatus(
+            row["ESTATUS"]
+        );
+
+    return (
+        status === "OPERACIONES" ||
+        status === "EN PROCESO"
+    );
+}
+function excelDateToJS(value){
+
+    if(
+        value instanceof Date &&
+        !isNaN(value)
+    ){
+        return value;
+    }
+
+    if(typeof value === "number"){
+
+        const parsed =
+            XLSX.SSF.parse_date_code(
+                value
+            );
+
+        if(parsed){
+
+            return new Date(
+                parsed.y,
+                parsed.m - 1,
+                parsed.d,
+                parsed.H || 0,
+                parsed.M || 0,
+                parsed.S || 0
+            );
+        }
+    }
+
+    return null;
+}
+function getDateObject(value){
+
+    if(
+        value instanceof Date &&
+        !isNaN(value)
+    ){
+        return value;
+    }
+
+    const excelDate =
+        excelDateToJS(
+            value
+        );
+
+    if(excelDate){
+        return excelDate;
+    }
+
+    const text =
+        normalizeValue(
+            value
+        );
+
+    if(!text){
+        return null;
+    }
+
+    const match =
+        text.match(
+            /^(\\d{1,2})[\\/\\-](\\d{1,2})[\\/\\-](\\d{2,4})/
+        );
+
+    if(match){
+
+        let day =
+            Number(
+                match[1]
+            );
+
+        let month =
+            Number(
+                match[2]
+            ) - 1;
+
+        let year =
+            Number(
+                match[3]
+            );
+
+        if(year < 100){
+            year += 2000;
+        }
+
+        const date =
+            new Date(
+                year,
+                month,
+                day
+            );
+
+        if(!isNaN(date)){
+            return date;
+        }
+    }
+
+    const native =
+        new Date(
+            text
+        );
+
+    if(!isNaN(native)){
+        return native;
+    }
+
+    return null;
+}
+function getDueDate(row){
+
+    const complaintDate =
+        getDateObject(
+            row[
+                "FECHA DE QUEJA EN APP"
+            ]
+        );
+
+    if(!complaintDate){
+        return null;
+    }
+
+    const dueDate =
+        new Date(
+            complaintDate
+        );
+
+    dueDate.setHours(
+        0,
+        0,
+        0,
+        0
+    );
+
+    dueDate.setDate(
+        dueDate.getDate() + 30
+    );
+
+    return dueDate;
+}
+  const {data,error}=await PortalAuth.analyticsClient().storage.from('quejas-excel').download('actual.xlsx');if(error)throw error;
+  const result=findValidSheet(XLSX.read(await data.arrayBuffer(),{type:'array'}));if(!result)throw Error('Excel de quejas sin columnas requeridas');
+  const rows=groupRowsByID(result.rows);if(result.rows.length&&!rows.length)throw Error('Excel sin IDs válidos');
+  const operations=r=>['OPERACIONES','OPERACION','OPERATIONS'].includes(normalizedStatus(r.ESTATUS));
+  const received=rows.filter(r=>dateKey(getDateObject(r['RECEPCIÓN']))===yesterday);
+  const due=rows.filter(r=>{const d=dateKey(getDueDate(r));return isPendingForDueList(r)&&d&&d>=today&&d<=limit;});
+  return {'Quejas de Cliente last 24 hrs':received.length,'Quejas investigables':received.filter(operations).length,'Investigations open':rows.filter(operations).length,'Investigations due this week':due.length,'Investigations due this week (App)':due.length};
+ };
+ const masterSource=async()=>{
+const masterUrl = 'https://osmevrtfbxuiinjptrvz.supabase.co';
+const masterKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9zbWV2cnRmYnh1aWluanB0cnZ6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njg0MTIzMTIsImV4cCI6MjA4Mzk4ODMxMn0.oA1leZOpTP4LGXE_ZCVCvQjtlfoWACtmbdkJ8vCwMD0';
+  const client=window.supabase.createClient(masterUrl,masterKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+  const rows=await readAll(client,'eventos','id,estatus,fecha_compromiso,fecha_compromiso_extendida,efectividad_url,evidencia_url','id');
+  const due=r=>String(r.fecha_compromiso_extendida||r.fecha_compromiso||'').slice(0,10);
+  const pending=rows.filter(r=>norm(r.estatus)!=='cerrado'&&due(r));
+  const effects=rows.filter(r=>!r.efectividad_url&&due(r));
+  const near=d=>d>=today&&d<=limit;
+  return {'CAPAs due this week':pending.filter(r=>near(due(r))).length,'Overdue CaPAs':pending.filter(r=>due(r)<today).length,'Effectiveness Checks due this week':effects.filter(r=>near(shift(due(r),90))).length,'Overdue Effect Check':effects.filter(r=>shift(due(r),90)<today).length};
+ };
+ const results=await Promise.allSettled([alertSource(),complaintsSource(),masterSource()]);
+ const failures=[];
+ if(!dates.includes(today)){dates.push(today);dates.sort();if(!await saveConfig()){dates=dates.filter(d=>d!==today);return;}}
+ for(const [i,result] of results.entries()){
+  if(result.status==='rejected'){failures.push(['Alertas','Quejas','Master Plan'][i]);console.error(result.reason);continue;}
+  for(const [name,value] of Object.entries(result.value)){
+   const m=metrics.find(m=>norm(m.owner)==='felix montoya'&&norm(m.name)===norm(name));if(!m)continue;
+   if(m.values[today]===value)continue;
+   const old=m.values[today];m.values[today]=value;
+   try{await saveMetric(m);}catch(e){if(old===undefined)delete m.values[today];else m.values[today]=old;failures.push(name);}
+  }
+ }
+ renderTable();
+ if(failures.length)showToast('DDS: no se actualizaron '+failures.join(', '),'error');
+}
+
 async function loadRemote(){
  try{
   setStatus('Conectando con Supabase…','wait');
@@ -3839,6 +4346,7 @@ async function loadRemote(){
     if(existing>=0)metrics[existing]=next;else metrics.push(next);
     metrics.sort((a,b)=>(a.sort_order||0)-(b.sort_order||0));renderTable();
   }).on('postgres_changes',{event:'*',schema:'public',table:'dds_qa_smo_config'},payload=>{if(payload.new?.updated_at&&(!lastUpdatedAt||payload.new.updated_at>lastUpdatedAt)){lastUpdatedAt=payload.new.updated_at;updateLastUpdated();}if(payload.new?.dates?.length){dates=payload.new.dates;positionAtToday();renderTable();}}).subscribe();
+  setTimeout(()=>{syncFelixDDS().catch(e=>{console.error(e);showToast('DDS: no se pudo sincronizar automáticamente','error');});},0);
  }catch(e){console.error(e);setStatus('Sin conexión · configuración pendiente','bad');showToast('No se pudo conectar con Supabase. Ejecuta primero el archivo setup_supabase.sql en el SQL Editor del proyecto y recarga. Detalle: '+(e.message||e),'error');}
 }
 $('addDayTop').addEventListener('click',addDay);$('removeDayTop').addEventListener('click',openDeleteDayDialog);$('addMetricDaily').addEventListener('click',()=>addMetric('daily'));$('addMetricWeekly').addEventListener('click',()=>addMetric('weekly'));$('prevDays').addEventListener('click',()=>{offset=Math.max(0,offset-PAGE_DAYS);renderTable();});$('nextDays').addEventListener('click',()=>{offset=Math.min(Math.max(0,dates.length-PAGE_DAYS),offset+PAGE_DAYS);renderTable();});$('todayBtn').addEventListener('click',goToToday);$('jumpDate').addEventListener('change',e=>{const index=dates.indexOf(e.target.value);if(index>=0){offset=Math.min(index,Math.max(0,dates.length-PAGE_DAYS));renderTable();$('jumpDate').value=e.target.value;}});$('exportBtn').addEventListener('click',exportCSV);
