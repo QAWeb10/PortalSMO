@@ -217,6 +217,12 @@ section:has(#stock) th:nth-child(3), section:has(#stock) th:nth-child(4) { width
 .exporting #stock td.ok { background:#dcfce7; color:#14532d; }
 @media(max-width:800px) { .inventory-grid { grid-template-columns:1fr; } .meta { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 .exporting .inventory-grid { grid-template-columns:1.35fr 1fr; }
+
+#stockEvidence { padding: 10px; border-top: 1px solid var(--line); }
+#stockEvidence h3 { margin: 0 0 6px; font-size: 13px; }
+#stockEvidence .photo { display: block; width: 100%; max-width: 100%; height: auto; max-height: 320px; object-fit: contain; border-radius: 8px; background: #091b2b; }
+#cameraStatus { margin: 8px 0; font-size: 12px; overflow-wrap: anywhere; }
+#stockEvidence .actions { margin: 6px 0; }
 </style>
  </head>
  <body>
@@ -316,27 +322,26 @@ section:has(#stock) th:nth-child(3), section:has(#stock) th:nth-child(4) { width
     </div>
     <div id="lotPanel"><h3>Mantenimiento de lote</h3></div></div>
     <section class="manual" id="commentsPanel"><h2>Comentarios y seguimientos puntuales</h2><div id="comments" contenteditable="true" role="textbox" aria-label="Comentarios y seguimientos puntuales" data-placeholder="Escribir comentarios o pendientes de seguimiento"></div></section>
-    <section class="manual" id="evidence" hidden>
-     <h2>
-      Evidencia de insumos
-     </h2>
+    <div id="evidence" hidden><div id="stockEvidence">
+     <h3>Evidencia de insumos</h3>
      <div class="actions edit">
-      <button id="camera">
+      <button type="button" id="camera">
        Abrir cámara
       </button>
-      <button hidden="" id="snap">
+      <button type="button" hidden="" disabled id="snap">
        Tomar foto
       </button>
-      <button hidden="" id="stop">
+      <button type="button" hidden="" id="stop">
        Cancelar
       </button>
      </div>
      <video autoplay="" class="photo" hidden="" id="video" muted="" playsinline="">
      </video>
-     <div class="edit" id="cameraStatus" role="status">
+     <div class="edit" id="cameraStatus" role="status" aria-live="polite">
+      Pendiente: toma una fotografía de los insumos.
      </div>
      <img alt="Evidencia de inventario" class="photo" hidden="" id="preview"/>
-    </section>
+    </div></div>
    </div>
    <div class="actions export-bar">
     <strong>Compartir cierre</strong>
