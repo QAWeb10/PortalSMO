@@ -6,7 +6,7 @@
 <title>PortalSMO</title>
 <link rel="preconnect" href="https://mefshrfkdtmvfrcpzumi.supabase.co">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<script src="portal-auth.js?v=20261205-loading2"></script>
+<script src="portal-auth.js?v=20261217-masterdata"></script>
 </head>
 <body>
 <style>
@@ -3497,9 +3497,6 @@ const personal = {
 "NATALIA JUAREZ": {
     cuadrilla:"CUSTOMIZADO", area:"CALIDAD", pass:"NJV609"}
   ,
-"ROSA ESPINO": {
-    cuadrilla:"PFCT", area:"CALIDAD", pass:"REL697"}
-  ,
 "SAMANTHA GONZALEZ": {
     cuadrilla:"CUSTOMIZADO", area:"CALIDAD", pass:"SGF168"}
   ,
@@ -3955,7 +3952,7 @@ document.getElementById("homeBox").hidden = false;
 document.getElementById("homeBox").classList.remove("hidden");
 document.documentElement.classList.remove("smo-session-pending");
 const usuarioEl = document.getElementById("usuarioActual");
-usuarioEl.textContent = usuario;
+usuarioEl.textContent = info.area === "MASTER DATA" && info.rol === "VISUALIZADOR" ? usuario + " · MASTER DATA · VISUALIZADOR" : usuario;
 const nombrePartes = String(usuario || "").trim().split(/\\s+/).filter(Boolean);
 const iniciales = nombrePartes.length > 1
   ? (nombrePartes[0][0] + nombrePartes[nombrePartes.length - 1][0])

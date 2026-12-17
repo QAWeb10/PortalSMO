@@ -1,9 +1,11 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const defs = [
-    ['done', 'left', 'Actividades realizadas embarque', ['Cortina', 'UE', 'Destino / cliente', 'Requerimiento'], 'done'],
+    ['coverage', 'left', 'Resumen de recorridos · unidades registradas', ['Indicador', 'Cantidad']],
+    ['done', 'left', 'Recorridos por unidad', ['Cortina', 'UE', 'Destino / cliente', 'Recorridos', 'Última carga', 'Estatus'], 'done'],
+    ['zero', 'left', 'Unidades registradas sin recorrido · equipo', ['Cortina', 'UE', 'Destino / cliente']],
     ['pending', 'left', 'Pendientes embarque', ['Cortina', 'UE', 'Destino / cliente', 'Requerimiento'], 'pending'],
-    ['reject', 'left', 'Rechazos', ['Cortina', 'UE', 'Destino / cliente', 'ECO', 'Desviación']],
+    ['reject', 'left', 'Rechazos / incumplimientos', ['Cortina', 'UE', 'Destino / cliente', 'ECO', 'Desviación']],
     ['repair', 'left', 'Reparaciones / incidencias', ['Cortina', 'UE', 'Destino / cliente', 'ECO', 'Desviación', 'Estatus']],
     ['stock', 'left', 'Insumos', ['Item', 'Unidad de medida proveedor', 'Punto reorden', 'Stock actual']],
     ['receipt', 'right', 'Recibos auditados', ['Cortina', 'STO', 'Origen', 'Folio'], 'done'],
@@ -73,6 +75,26 @@ function value(v, depth = 0) {
     }).filter(Boolean).join(' / ');
 }
 const operationsLabel = 'ALERTAS ENTREGADAS POR OPERACIONES';
+// Executive export: preserve source records; omit technical product metadata.
+function incidentSummary(v) {
+    if (typeof v === 'string') {
+        try { return incidentSummary(JSON.parse(v)); } catch { return v; }
+    }
+    if (Array.isArray(v)) return [...new Set(v.map(incidentSummary).filter(Boolean))].join(' · ');
+    if (!v || typeof v !== 'object') return value(v);
+    const entries = Object.entries(v);
+    const primary = entries.filter(([k,x]) => /^(motivo|tipo|desviaci[oó]n|hallazgo|clasificaci[oó]n)$/i.test(k) && x);
+    const preferred = primary.length ? primary : entries.filter(([k]) => /^(descripcion|descripción)$/i.test(k));
+    if (preferred.length) return [...new Set(preferred.map(([,x])=>incidentSummary(x)).filter(Boolean))].join(' · ');
+    return Object.entries(v).filter(([k,x])=>x && typeof x === 'object' && !/^(productos?|evidencias?|fotos?)$/i.test(k)).map(([,x])=>incidentSummary(x)).filter(Boolean).join(' · ') || 'Consultar incidencia original';
+}
+function executiveText(v, limit = 150) {
+    let t = String(v ?? '').replace(/\s+/g,' ').trim();
+    t = t.replace(/(?:^|[ /·;])(?:LPN|GCAS|SKU|LOTE|ID|CANTIDAD)\s*:\s*[^/·;]+/gi,' ').replace(/\s+/g,' ').trim();
+    if (t.length <= limit) return t;
+    const cut = t.slice(0,limit-1); const end = cut.lastIndexOf(' ');
+    return (end > limit/2 ? cut.slice(0,end) : cut) + '…';
+}
 function operationsValue() {
     const field = $('operationsDelivered');
     return field.value !== '' && field.validity.valid ? field.value : '—';
@@ -175,7 +197,7 @@ function setup() {
             b.onclick = () => add(id);
             sec.append(b);
         }
-        const group = ['done','pending','reject','repair'].includes(id) ? 'shipping' : ['receipt','incident','collapse','alerts','totals'].includes(id) ? 'receiving' : id === 'stock' ? 'supplies' : id === 'lot' ? 'lotPanel' : 'extra';
+        const group = ['coverage','done','zero','pending','reject','repair'].includes(id) ? 'shipping' : ['receipt','incident','collapse','alerts','totals'].includes(id) ? 'receiving' : id === 'stock' ? 'supplies' : id === 'lot' ? 'lotPanel' : 'extra';
         if (id === 'alerts') {
             const label = document.createElement('label');
             label.className = 'operations-delivered';
@@ -249,6 +271,87 @@ function replace(id, rows) {
 function req(r) { const p = r.payload || {}, m = p.reqMaestro || {}; return [m.requerimientos, m.aditamentos].filter(Boolean).map(value).join(' · '); }
 function ship(r) { const d = r.datos || {}; return [d.cortina, d.ue || d.unidad, d.destino || d.cliente]; }
 function findings(r) { return (r.payload?.hallazgos || []).map(h => [h.descripcion, h.clasificacion].filter(Boolean).join(' / ')).join(' · '); }
+// Incumplimientos observados durante el turno, incluso en recorridos parciales.
+function rejectionRows(rows, start, end, analyst) {
+    const result = new Map();
+    const norm = v => String(v || '').trim().toUpperCase();
+    for (const r of rows) {
+        if (norm(r.estado) === 'CANCELADA') continue;
+        const p = r.payload || {};
+        for (const snap of [...(Array.isArray(p.recorridos) ? p.recorridos : []), {...p, datos:r.datos, auditor:r.auditor, resultado:r.resultado, fecha_cierre:r.fecha_cierre, updated_at:r.updated_at}]) {
+            const closure = (snap.datos?.historial_turnos || []).filter(h => h.accion === 'Cierre').at(-1);
+            const current = !!snap.updated_at;
+            const time = Date.parse(current ? snap.updated_at : (closure?.fecha || snap.fecha_cierre));
+            const who = norm(current ? snap.auditor : (closure?.nombre || snap.auditor));
+            if (!(time >= start && time < end) || (analyst && who !== analyst)) continue;
+            const issues = new Set();
+            for (const group of ['unidad','embarque','aditamentos']) {
+                for (const [label,v] of Object.entries(snap[group] || {})) {
+                    if (norm(typeof v === 'string' ? v : v?.respuesta) === 'NO CUMPLE') issues.add(label + (v?.observaciones ? ': '+v.observaciones : ''));
+                }
+            }
+            for (const issue of snap.hallazgos || []) if (norm(issue.clasificacion) === 'CRÍTICO' && issue.descripcion) issues.add(issue.descripcion);
+            if (norm(snap.resultado) === 'RECHAZADO' && !issues.size) issues.add('Dictamen rechazado');
+            if (!issues.size) continue;
+            const d = snap.datos || r.datos || {};
+            const key = norm(d.ue || d.unidad || r.id) + '|' + norm(d.cortina);
+            const entry = result.get(key) || {d, issues:new Set()};
+            issues.forEach(x => entry.issues.add(x));
+            result.set(key,entry);
+        }
+    }
+    return [...result.values()].map(({d,issues}) => [...ship({datos:d}),d.eco,[...issues].join(' · ')]);
+}
+// Historical rounds are stored inside payload.recorridos, not as separate audit rows.
+function renderRounds(rows, start, end, analyst) {
+    const units = new Map();
+    const inPeriod = t => t >= start && t < end;
+    const norm = v => String(v || '').trim().toUpperCase();
+    for (const r of rows) {
+        const d = r.datos || {};
+        const key = norm(d.unidad || d.ue).replace(/\s+/g, '').replace(/\.0+$/, '').replace(/^0+(?=[A-Z0-9])/, '');
+        if (!key || norm(r.estado) === 'CANCELADA') continue;
+        const events = new Map();
+        const snapshots = Array.isArray(r.payload?.recorridos) ? r.payload.recorridos : [];
+        function record(snapshot, fallbackDate, fallbackName) {
+            const sd = snapshot.datos || {};
+            const history = Array.isArray(sd.historial_turnos) ? sd.historial_turnos : [];
+            const closure = history.filter(h => h.accion === 'Cierre').at(-1);
+            const date = Date.parse(closure?.fecha || snapshot.fecha_cierre || fallbackDate || '');
+            const who = norm(closure?.nombre || snapshot.auditor || fallbackName);
+            if (!Number.isFinite(date)) return;
+            events.set(date + '|' + who, {date, who, load: sd.porcentaje_carga});
+        }
+        snapshots.forEach(x => record(x));
+        if (['FINALIZADA','CIERRE PARCIAL'].includes(norm(r.estado)) && d.cierre_embarque !== 'SISTEMA') {
+            record(r, r.fecha_cierre, r.auditor);
+        }
+        const period = [...events.values()].filter(e => inPeriod(e.date));
+        const closedBefore = Date.parse(r.fecha_cierre) < start && (d.cierre_embarque || norm(r.estado) === 'FINALIZADA') && !period.length;
+        if (closedBefore) continue;
+        const active = period.length || inPeriod(Date.parse(r.created_at)) || inPeriod(Date.parse(r.updated_at)) || (Date.parse(r.created_at) < start && !r.fecha_cierre && Date.parse(r.updated_at) < end);
+        if (!active) continue;
+        const u = units.get(key) || {row:r, events:new Map()};
+        if (Date.parse(r.updated_at) > Date.parse(u.row.updated_at)) u.row = r;
+        period.forEach(e => u.events.set(e.date + '|' + e.who,e));
+        units.set(key,u);
+    }
+    const detail = [], zero = [], counts = [0,0,0,0,0];
+    let total = 0;
+    for (const u of units.values()) {
+        const all = [...u.events.values()];
+        if (!all.length) zero.push(ship(u.row));
+        const own = all.filter(e => !analyst || e.who === analyst).sort((a,b)=>a.date-b.date);
+        if (!own.length) continue;
+        counts[Math.min(4,own.length)]++;
+        total += own.length;
+        detail.push([...ship(u.row), own.length, own.at(-1).load || '—', u.row.datos?.cierre_embarque === 'SISTEMA' ? 'Cerrado en sistema' : 'Estado actual: ' + u.row.estado]);
+    }
+    replace('coverage', [['Recorridos finalizados' , total], ['Unidades con 1 recorrido',counts[1]], ['Unidades con 2 recorridos',counts[2]], ['Unidades con 3 recorridos',counts[3]], ['Unidades con 4 o más',counts[4]], ['Sin recorrido registrado (equipo)',zero.length], ['Cobertura total de programación','No disponible: sin historial de puertas']]);
+    replace('done',detail);
+    replace('zero',zero);
+}
+
 async function load() {
     if (busy)
         return;
@@ -266,7 +369,7 @@ async function load() {
         const c = db(), start = a.toISOString(), end = b.toISOString();
         const [closed, updated, receipts, incidents, alerts] = await Promise.all([
             fetchRows(c, 'auditorias_embarques', 'fecha_cierre', start, end, 'id,estado,datos,payload,auditor,resultado,fecha_cierre,updated_at'),
-            fetchRows(c, 'auditorias_embarques', 'updated_at', null, end, 'id,estado,datos,payload,auditor,resultado,fecha_cierre,updated_at'),
+            fetchRows(c, 'auditorias_embarques', 'created_at', null, end, 'id,estado,datos,payload,auditor,resultado,fecha_cierre,updated_at,created_at'),
             fetchRows(c, 'Auditoria_Recibo', 'created_at', start, end, 'cortina,sto,origen,folio,nombre,created_at,etapa_auditoria,codigos'),
             fetchRows(c, 'incidencias_recibo', 'created_at', start, end, 'cortina,sto,origen,desviaciones,nombre,created_at'),
             fetchRows(c, 'Reportes', 'fecha_hora_evento', $('start').value + ':00', $('end').value + ':00', 'folio,area,hallazgo,nombre,fecha_hora_evento')
@@ -274,12 +377,12 @@ async function load() {
         const selected = isAdmin() ? $('analyst').value : (session.nombre || localStorage.getItem('usuarioPortal') || '');
         const mine = selected !== '*', name = selected.trim().toUpperCase(), own = r => !mine || String(r.nombre || r.auditor || '').toUpperCase() === name || r.datos?.historial_turnos?.some(h => String(h.nombre).toUpperCase() === name && Date.parse(h.fecha) >= +a && Date.parse(h.fecha) < +b);
         $('meta').querySelector('[data-key=Analista]').textContent = selected === '*' ? 'Todos los analistas' : selected;
-        const final = closed.filter(own), open = updated.filter(r => own(r) && ['BORRADOR', 'EN PROCESO', 'PENDIENTE DE CONTINUIDAD'].includes(r.estado));
-        const rejected = final.filter(r => String(r.resultado).toUpperCase() === 'RECHAZADO');
-        replace('done', final.filter(r => r.estado === 'FINALIZADA' && !rejected.includes(r)).map(r => [...ship(r), req(r)]));
+        const final = closed.filter(own), open = updated.filter(r => own(r) && Date.parse(r.updated_at) < +b && ['BORRADOR', 'EN PROCESO', 'PENDIENTE DE CONTINUIDAD'].includes(r.estado));
+        const rejected = rejectionRows(updated, +a, +b, mine ? name : null);
+        renderRounds(updated, +a, +b, mine ? name : null);
         replace('pending', open.map(r => [...ship(r), req(r)]));
-        replace('reject', rejected.map(r => [...ship(r), r.datos?.eco, findings(r)]));
-        replace('repair', [...open, ...final.filter(r => !rejected.includes(r))].flatMap(r => (r.payload?.hallazgos || []).filter(h => h.descripcion).map(h => [...ship(r), r.datos?.eco, h.descripcion, h.reparacion === 'SÍ' ? 'REPARACIÓN SOLICITADA' : h.reparacion === 'NO' ? 'NO SOLICITADA' : h.reparacion || 'SIN REGISTRO'])));
+        replace('reject', rejected);
+        replace('repair', [...open, ...final.filter(r => String(r.resultado).toUpperCase() !== 'RECHAZADO')].flatMap(r => (r.payload?.hallazgos || []).filter(h => h.descripcion).map(h => [...ship(r), r.datos?.eco, h.descripcion, h.reparacion === 'SÍ' ? 'REPARACIÓN SOLICITADA' : h.reparacion === 'NO' ? 'NO SOLICITADA' : h.reparacion || 'SIN REGISTRO'])));
         replace('receipt', receipts.filter(r => own(r) && r.etapa_auditoria === 'TIEMPO_REAL').map(r => [r.cortina, r.sto, r.origen, r.folio]));
         replace('collapse', receipts.filter(r => own(r) && r.etapa_auditoria === 'TIEMPO_REAL').flatMap(r => {
             const codes = Array.isArray(r.codigos) ? r.codigos : [];
@@ -287,6 +390,7 @@ async function load() {
             return matches.length ? [[r.cortina, r.sto, r.origen, 'Registrado · ' + r.folio]] : [];
         }));
         replace('incident', incidents.filter(own).map(r => [r.cortina, r.sto, r.origen, r.desviaciones]));
+        [...$('incident').rows].forEach((row,i)=>{ row.cells[3].dataset.executive = incidentSummary(incidents.filter(own)[i].desviaciones); });
         const ar = alerts.filter(own);
         replace('alerts', ar.map(r => [r.folio, r.area, r.hallazgo]));
         const ops = ar.filter(r => String(r.area).toUpperCase() === 'OPERACIONES').length, qa = ar.filter(r => String(r.area).toUpperCase() === 'CALIDAD').length;
@@ -307,7 +411,7 @@ async function load() {
 }
 const areaValue = () => $('workArea').value;
 const includesStock = () => ['RECIBO', 'AMBAS'].includes(areaValue());
-const shippingIds = new Set(['done', 'pending', 'reject', 'repair']);
+const shippingIds = new Set(['coverage', 'done', 'zero', 'pending', 'reject', 'repair']);
 const receivingIds = new Set(['receipt', 'incident', 'collapse']);
 function includeBlock(id) {
     if (id === 'stock') return includesStock();
@@ -316,6 +420,8 @@ function includeBlock(id) {
     return true;
 }
 function applyArea() {
+    $('followShippingPanel').hidden = areaValue() === 'RECIBO';
+    $('followReceivingPanel').hidden = areaValue() === 'EMBARQUE';
     $('supplies').hidden = !includesStock();
     $('evidence').hidden = !includesStock();
     $('shipping').hidden = areaValue() === 'RECIBO';
@@ -342,7 +448,8 @@ function ready(kind) {
     return false;
 }
 if (!includesStock()) return true;
-if (!photoReady) {
+if ($('stock').rows.length !== stock.length) { notify('No se cargó el inventario completo. Recarga el módulo antes de exportar.'); return false; }
+if (!photoReady || !$('preview').getAttribute('src')) {
     applyArea();
     $('evidence').scrollIntoView({block:'center'});
     notify('Captura una foto de insumos con la cámara.');
@@ -361,6 +468,7 @@ function isPreliminary() {
     return !consulted || busy || !photoReady || [...$('stock').rows].some(r => !cellValue(r.cells[3]) || !Number.isFinite(Number(cellValue(r.cells[3]))) || Number(cellValue(r.cells[3])) < 0);
 }
 function invalidate() {
+    clearImages();
     consulted = false;
     for (const [id] of defs) {
         if (!manual.has(id) && id !== 'stock') {
@@ -371,7 +479,15 @@ function invalidate() {
     if (isAdmin()) $('meta').querySelector('[data-key=Analista]').textContent = $('analyst').value === '*' ? 'Todos los analistas' : $('analyst').value;
     $('meta').querySelector('[data-key=Fecha]').textContent = $('start').value.slice(0,10);
 }
-function reportText() { const meta = [...$('meta').querySelectorAll('[data-key]')].map(e => e.dataset.key + ': ' + e.textContent).join('\n'); return '*CIERRE DE TURNO*\n' + meta + '\nPeriodo: ' + $('start').value + ' — ' + $('end').value + '\n' + defs.filter(([id]) => includeBlock(id)).map(([id, , title, cols]) => '\n*' + title.toUpperCase() + '*\n' + ([...$(id).rows].map(r => [...r.cells].slice(0, cols.length).map((c, i) => cols[i] + ': ' + cellValue(c)).join(' | ')).join('\n') || (!consulted && !manual.has(id) && id !== 'stock' ? 'Pendiente de consulta' : 'Sin registros capturados'))).join('\n') + '\n' + operationsLabel + ': ' + operationsValue() + '\n*Comentarios y seguimientos puntuales*\n' + ($('comments').innerText.trim() || 'Sin comentarios') + (includesStock() ? '\nEvidencia de insumos: ' + (photoReady ? 'capturada · ' + photoStamp : 'no capturada') : ''); }
+// Fixed-page executive report: counts cover every row; detail is explicitly limited.
+function executiveRows(id) {
+    const cols = defs.find(d => d[0] === id)[3];
+    return [...$(id).rows].map(r => [...r.cells].slice(0, cols.length).map(c => c.dataset.executive || cellValue(c)));
+}
+function compactDetail(id, rows) {
+    const indexes = {reject:[0,1,4],repair:[0,1,4,5],pending:[0,1,3],incident:[0,1,3],collapse:[0,1,3],alerts:[0,2],medical:[0,1,3],maquila:[0,1,3],zero:[0,1,2]};
+    return rows.map(r => (indexes[id] || [0,1,2]).map(i => executiveText(r[i], i === 0 ? 24 : 65)).filter(Boolean).join(' | '));
+}
 async function capture() {
     const root = document.createElement('div');
     root.style.cssText = 'position:absolute;left:-10000px;top:0;width:816px;padding:26px;box-sizing:border-box;background:white;color:#172536;font:11px Arial,sans-serif;';
@@ -389,6 +505,7 @@ async function capture() {
     logo.src = $('pdfLogo').src;
     el('div', root, 'CIERRE DE TURNO', 'background:#ffcc00;text-align:center;font-weight:bold;font-size:18px;padding:7px;');
     el('div', root, 'Periodo: '+date($('start').value)+' a '+date($('end').value)+'  |  Generado por: '+(session.nombre || localStorage.getItem('usuarioPortal') || ''), 'padding:7px 0;font-size:10px;');
+    el('div', root, 'Resumen operativo · detalle completo en los registros de origen.', 'font-size:9px;color:#536171;margin-bottom:4px;');
     const meta = el('div', root, null, 'display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:9px;');
     for (const field of $('meta').querySelectorAll('[data-key]')) {
         const cell = el('div', meta, null, 'background:#edf1f5;padding:5px;');
@@ -396,19 +513,21 @@ async function capture() {
         el('div', cell, field.textContent.trim() || '—', 'font-weight:bold;overflow-wrap:anywhere;');
     }
     const blocks = [];
-    function section(id, parent) {
+    const pages = [];
+    const headerNodes = [...root.children];
+    function section(id, parent, subset = null, continuation = false) {
         if (!includeBlock(id)) return;
         const [, , title, cols] = defs.find(d => d[0] === id);
         const box = el('div', parent, null, 'margin-bottom:6px;min-width:0;');
-        el('div', box, title, 'background:#ffcc00;padding:4px 5px;font-weight:bold;');
+        el('div', box, title + (continuation ? ' · continuación' : ''), 'background:#ffcc00;padding:4px 5px;font-weight:bold;');
         if (id === 'alerts') el('div', box, operationsLabel + ': ' + operationsValue(), 'padding:5px;border:1px solid #cbd3dc;color:#172b40;font-weight:bold;');
-        const rows = [...$(id).rows].map(r => [...r.cells].slice(0, cols.length).map(c => cellValue(c)));
+        const rows = subset || [...$(id).rows].map(r => [...r.cells].slice(0, cols.length).map(c => cellValue(c)));
         if (!rows.length) {
             el('div', box, !consulted && !manual.has(id) && id !== 'stock' ? 'Pendiente de consulta' : 'Sin registros', 'padding:4px 5px;background:#f2f4f6;color:#536171;');
             return;
         }
         const table = el('table', box, null, 'width:100%;border-collapse:collapse;table-layout:fixed;font-size:10px;line-height:1.2;');
-        const ratios = {stock:[28,38,17,17],lot:[23,24,24,29],alerts:[27,19,54],receipt:[15,29,34,22],repair:[13,16,23,11,23,14]};
+        const ratios = {reject:[12,15,18,10,45],repair:[11,14,16,9,38,12],done:[12,16,28,12,13,19],stock:[28,38,17,17],lot:[23,24,24,29],alerts:[27,19,54],receipt:[15,29,34,22],incident:[13,23,19,45]};
         const group = el('colgroup', table);
         for (const w of ratios[id] || cols.map(() => 100/cols.length)) el('col', group, null, 'width:'+w+'%;');
         for (const [index, values] of [cols,...rows].entries()) {
@@ -425,83 +544,134 @@ async function capture() {
             const evidence = el('div', box, null, 'padding:5px;border:1px solid #cbd3dc;');
             el('div', evidence, 'Evidencia de insumos', 'font-weight:bold;margin-bottom:4px;');
             if (photoReady) {
-                const img = el('img', evidence, null, 'display:block;width:100%;max-height:220px;object-fit:contain;');
+                const img = el('img', evidence, null, 'display:block;width:100%;height:320px;max-height:320px;object-fit:contain;');
                 img.src = $('preview').src;
+                el('div', evidence, 'Capturada: ' + photoStamp, 'font-size:11px;margin-top:4px;');
             } else {
                 el('div', evidence, 'No capturada', 'color:#536171;');
             }
         }
     }
-    function pair(left,right,ratio='1fr 1fr') {
-        left = left.filter(includeBlock);
-        right = right.filter(includeBlock);
-        if (!left.length && !right.length) return;
-        if (!left.length || !right.length) {
-            const row = el('div', root);
-            [...left, ...right].forEach(id => section(id, row));
-            blocks.push(row);
-            return;
+    const makePage = (title) => {
+        const page = root.cloneNode(false);
+        page.style.height = '1056px';
+        page.style.overflow = 'hidden';
+        page.style.paddingBottom = '38px';
+        headerNodes.forEach(n => page.appendChild(n.cloneNode(true)));
+        page.children[1].textContent = title;
+        document.body.appendChild(page);
+        pages.push(page);
+        return page;
+    };
+    const fits = page => page.lastElementChild.getBoundingClientRect().bottom <= page.getBoundingClientRect().top + 1018;
+    function summaryPage(title, ids, followupId) {
+        let page = makePage(title);
+        // Export only the requested columns, with continuation pages rather than lost units.
+        function tableBlock(label, cols, rows) {
+            if (!rows.length) return;
+            let box, table;
+            function begin(continued) {
+                box = el('div',page,null,'margin-bottom:5px;');
+                el('div',box,label+(continued?' · continuación':''),'background:#ffcc00;padding:3px 5px;font-weight:bold;');
+                table=el('table',box,null,'width:100%;border-collapse:collapse;table-layout:fixed;font-size:10px;line-height:1.15;');
+                row(cols,true);
+            }
+            function row(values, head=false) {
+                const tr=el('tr',table);
+                values.forEach(v=>el(head?'th':'td',tr,v === '' ? '—' : String(v),'border:1px solid #cbd3dc;padding:2px 4px;text-align:left;overflow-wrap:anywhere;background:'+(head?'#e8edf2':'#fff')+';'));
+                return tr;
+            }
+            begin(false);
+            for (const values of rows) {
+                let tr=row(values);
+                if (!fits(page)) {
+                    tr.remove();
+                    if(table.rows.length===1) box.remove();
+                    page=makePage(title); begin(true); tr=row(values);
+                    if(!fits(page)) throw Error('Un registro individual excede la hoja.');
+                }
+            }
         }
-        const row = el('div', root, null, 'display:grid;grid-template-columns:'+ratio+';gap:8px;align-items:start;');
-        const a = el('div',row), b = el('div',row);
-        left.forEach(id=>section(id,a)); right.forEach(id=>section(id,b));
-        blocks.push(row);
+        const rows = id => executiveRows(id);
+        if(ids.includes('coverage')) tableBlock('Resumen de recorridos',['Indicador','Cantidad'],rows('coverage').filter(r=>/Recorridos finalizados|Sin recorrido registrado/.test(r[0])));
+        if(ids.includes('alerts')) {
+            const alerts=rows('alerts');
+            tableBlock('Resumen de alertas',['Indicador','Cantidad'],[['Alertas del turno',consulted?alerts.length:'Sin consulta'],['Alertas entregadas por Operaciones',operationsValue()]]);
+            const modes=new Map();
+            for(const r of alerts) {
+                const label=String(r[2]||'Sin hallazgo registrado').trim().replace(/\s+/g,' ').toUpperCase();
+                modes.set(label,(modes.get(label)||0)+1);
+            }
+            tableBlock('Alertas de calidad · Top 3 modos de falla',['Modo de falla','Eventos'],[...modes].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,3).map(([k,v])=>[executiveText(k,150),v]));
+        }
+        for(const id of ['reject','repair']) if(ids.includes(id)) {
+            const unique=new Map();
+            for(const r of rows(id)) { const v=r.slice(0,4); unique.set(JSON.stringify(v),v); }
+            tableBlock(defs.find(d=>d[0]===id)[2],['Cortina','UE','Destino / cliente','ECO'],[...unique.values()]);
+        }
+        if(ids.includes('lot')) tableBlock('Mantenimiento de lote',['Planta','Creación','Cambio','Área'],rows('lot').filter(r=>[r[1],r[2]].some(v=>v!==''&&v!=='—')));
+        if(ids.includes('receipt') && includeBlock('receipt')) tableBlock('Recibos auditados',['Cortina','STO','Origen','Folio'],rows('receipt'));
+        if(ids.includes('incident') && includeBlock('incident')) tableBlock('Incidencias en recibo',['Cortina','STO','Origen','Desviación'],rows('incident').map(r=>[...r.slice(0,3),executiveText(r[3],140)]));
+        for(const id of ['done','pending','collapse','medical','maquila']) if(ids.includes(id)&&includeBlock(id)&&rows(id).length) {
+            tableBlock(defs.find(d=>d[0]===id)[2],['Indicador','Cantidad'],[['Registros',rows(id).length]]);
+        }
+        if(followupId) {
+            const comment=$(followupId).value.trim();
+            const lines = comment.split(/\r?\n/).flatMap(line => line.match(/.{1,300}/gu) || []).filter(line => line.trim());
+            if(lines.length) tableBlock('Seguimientos puntuales',['Seguimiento'],lines.map(line=>[line]));
+        }
     }
-    pair(['done','pending','reject','repair'],['receipt','incident','collapse']);
-    pair(['medical','maquila','totals'],['alerts']);
-    pair(['lot'],['stock'],'0.85fr 1.15fr');
-    const comments = el('div',root,null,'margin-top:2px;');
-    el('div',comments,'Comentarios y seguimientos puntuales','background:#ffcc00;padding:4px 5px;font-weight:bold;');
-    el('div',comments,$('comments').innerText.trim() || 'Sin comentarios','padding:6px;border:1px solid #cbd3dc;white-space:pre-wrap;overflow-wrap:anywhere;');
-    blocks.push(comments);
-    document.body.appendChild(root);
     try {
-        await Promise.all([...root.querySelectorAll('img')].map(img => typeof img.decode === 'function' ? img.decode() : Promise.resolve()));
-        const canvas = await html2canvas(root,{scale:2,backgroundColor:'#ffffff',windowWidth:1000});
-        const top = root.getBoundingClientRect().top;
-        canvas.reportBreaks = blocks.map(block => Math.round((block.getBoundingClientRect().top-top)*2));
-        canvas.reportBreaks.push(canvas.height);
-        return canvas;
-    } finally {
-        root.remove();
-    }
+        const shipping=['coverage','pending','reject','repair'];
+        const quality=['totals','alerts','lot','medical','maquila'];
+        if(areaValue()!=='RECIBO') summaryPage('CIERRE DE TURNO · EMBARQUES',areaValue()==='EMBARQUE'?[...shipping,...quality]:shipping,'followShipping');
+        if(areaValue()!=='EMBARQUE') summaryPage('CIERRE DE TURNO · RECIBO',['receipt','incident','collapse',...quality],'followReceiving');
+        if(includesStock()) section('stock',makePage('CIERRE DE TURNO · INSUMOS'));
+        const output = [];
+        for (const [i,p] of pages.entries()) {
+            await Promise.all([...p.querySelectorAll('img')].map(img => img.decode ? img.decode() : Promise.resolve()));
+            if (!fits(p)) throw Error('El resumen excede la plantilla; revisa los datos de encabezado.');
+            el('div',p,`${i+1} / ${pages.length}`,'position:absolute;bottom:9px;right:26px;font-size:10px;');
+            const canvas = await html2canvas(p,{scale:2,backgroundColor:'#ffffff',windowWidth:1000,width:816,height:1056});
+            output.push({canvas, stock:p.children[1].textContent.includes('INSUMOS')});
+        }
+        return output;
+    } finally { pages.forEach(p=>p.remove()); }
 }
 function save(blob, name) { const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 3000); }
 const filename = () => 'Cierre-turno-' + $('start').value.replace(/:/g, '-');
-async function output(kind) { if (!ready(kind))
-    return; try {
-    if (kind === 'text') {
-        const t = reportText();
-        try {
-            await navigator.clipboard.writeText(t);
-            notify('Texto copiado.', 'success');
-        }
-        catch {
-            $('fallback').hidden = false;
-            $('fallback').value = t;
-            $('fallback').select();
-        }
-        return;
-    }
-    if (kind === 'copy') {
-        if (!navigator.clipboard?.write || !window.ClipboardItem)
-            throw Error('Portapapeles de imagen no disponible; descarga la imagen.');
-        const promise = capture().then(c => new Promise(resolve => c.toBlob(resolve, 'image/png')));
-        await navigator.clipboard.write([new ClipboardItem({ 'image/png': promise })]);
-        notify('Imagen copiada.', 'success');
-        return;
-    }
-    if (kind === 'pdf') { await generatePdf(); return; }
-    const canvas = await capture();
-    if (kind === 'png') {
-        canvas.toBlob(b => save(b, filename() + '.png'));
-        return;
-    }
-
+let imageUrls = [];
+let exporting = false;
+function clearImages() {
+    imageUrls.forEach(url=>URL.revokeObjectURL(url));
+    imageUrls = [];
+    $('imagePages').replaceChildren();
+    $('imagePages').hidden = true;
+    $('clearImages').disabled = true;
 }
-catch (e) {
-    notify('No se pudo exportar: ' + e.message);
-} }
+async function output(kind) {
+    if (exporting || !ready(kind)) return;
+    exporting = true;
+    try {
+        const pages = await capture();
+        if (kind === 'pdf') { await generatePdf(pages); return; }
+        const panel = $('imagePages');
+        clearImages(); panel.hidden = false;
+        for (const [i,page] of pages.entries()) {
+            const blob = await new Promise((resolve,reject)=>page.canvas.toBlob(b=>b?resolve(b):reject(Error('No se pudo crear PNG')),'image/png'));
+            const name = filename() + (page.stock ? '-Insumos' : '-Pagina-'+(i+1)) + '.png';
+            const card = document.createElement('div'); card.style.cssText='width:100%;max-width:340px;min-width:0;';
+            const img = document.createElement('img'); img.src=URL.createObjectURL(blob); imageUrls.push(img.src); img.alt=name; img.style.cssText='width:100%;display:block;';
+            const label = document.createElement('p'); label.textContent=page.stock?'Insumos':'Página '+(i+1);
+            const copy = document.createElement('button'); copy.textContent='Copiar imagen'; copy.onclick=async()=>{try { if (!navigator.clipboard?.write || !window.ClipboardItem) throw Error('No compatible'); await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]); notify('Imagen copiada. Pégala antes de copiar otra.','success'); } catch(e) {notify('No se pudo copiar. Descarga esta imagen.');}};
+            const download = document.createElement('button'); download.textContent='Descargar'; download.onclick=()=>save(blob,name);
+            card.append(label,img,copy,download); panel.append(card);
+        }
+        $('clearImages').disabled = false;
+        panel.scrollIntoView({block:'start'});
+        notify('Imágenes listas. Copia o descarga cada página.','success');
+    } catch(e) { notify('No se pudo exportar: '+e.message); } finally { exporting=false; }
+}
 (async () => {
     await PortalAuth.check();
     if (!PortalAuth.canAccess('cierre-turno.html')) {
@@ -530,6 +700,7 @@ catch (e) {
     }
     applyArea();
     const syncArea = () => {
+        clearImages();
         if (!includesStock()) stopCamera();
         applyArea();
     };
@@ -537,6 +708,7 @@ catch (e) {
     $('workArea').addEventListener('input', syncArea);
     window.addEventListener('pageshow', syncArea);
     $('app').hidden = false;
+    for (const id of ['followShipping','followReceiving']) $(id).addEventListener('input', clearImages);
     $('load').onclick = load;
     for (const id of ['start', 'end'])
         $(id).onchange = () => { invalidate(); $('status').textContent = 'Periodo modificado. Consulta nuevamente.'; };
@@ -662,8 +834,8 @@ catch (e) {
     window.addEventListener('pagehide', stopCamera);
     $('pdf').onclick = () => output('pdf');
     $('png').onclick = () => output('png');
-    $('copyImage').onclick = () => output('copy');
-    $('copyText').onclick = () => output('text');
+    $('clearImages').onclick = clearImages;
+
 })();
 
 // Indicadores visuales: no modifican los registros ni las consultas.
@@ -672,7 +844,7 @@ function refreshSummary() {
         const target = $('kpi-' + id);
         const table = $(id);
         if (target) {
-            target.textContent = consulted && !busy && table ? String(table.rows.length) : '—';
+            target.textContent = consulted && !busy && table ? String(id === 'done' ? [...table.rows].reduce((n,r)=>n+Number(cellValue(r.cells[3])),0) : table.rows.length) : '—';
         }
     }
 }
@@ -683,31 +855,9 @@ for (const id of ['start', 'end']) {
     $(id).addEventListener('change', () => queueMicrotask(refreshSummary));
 }
 
-async function generatePdf() {
-    const canvas = await capture();
-    const { jsPDF } = window.jspdf;
+async function generatePdf(pages) {
+    const {jsPDF} = window.jspdf;
     const doc = new jsPDF({orientation:'portrait',unit:'mm',format:'letter'});
-    const width = doc.internal.pageSize.getWidth();
-    const height = doc.internal.pageSize.getHeight();
-    const pagePixels = Math.floor(canvas.width * height / width);
-    // Normal reports use a single portrait page; longer reports retain readable size.
-    if (canvas.height <= pagePixels * 1.12) {
-        const scale = Math.min(width / canvas.width, height / canvas.height);
-        doc.addImage(canvas,'PNG',(width-canvas.width*scale)/2,0,canvas.width*scale,canvas.height*scale);
-    } else {
-        let start = 0;
-        while (start < canvas.height) {
-            const limit = Math.min(canvas.height,start+pagePixels);
-            const candidates = canvas.reportBreaks.filter(y=>y>start+pagePixels*0.35 && y<=limit);
-            const end = limit === canvas.height ? limit : (candidates.at(-1) || limit);
-            const page = document.createElement('canvas');
-            page.width = canvas.width;
-            page.height = end-start;
-            page.getContext('2d').drawImage(canvas,0,start,canvas.width,page.height,0,0,canvas.width,page.height);
-            if (start) doc.addPage();
-            doc.addImage(page,'PNG',0,0,width,page.height*width/canvas.width);
-            start=end;
-        }
-    }
+    pages.forEach(({canvas},i)=>{if(i)doc.addPage();doc.addImage(canvas,'PNG',0,0,doc.internal.pageSize.getWidth(),doc.internal.pageSize.getHeight());});
     doc.save(filename()+'.pdf');
 }

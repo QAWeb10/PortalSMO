@@ -45,13 +45,18 @@ function valid(u){
     return u?.app_metadata?.portal_role==='admin' && u.id===ADMIN_ID;
     }
 function viewerValid(u){return u?.app_metadata?.portal_role==='visualizador' && ! (u.banned_until && Date.parse(u.banned_until)>Date.now());}
+function viewerArea(u){
+ const name=viewerName(u);
+ return /^ROSA (?:LINDA )?ESPINO(?: |$)/.test(name)||name==='ROSA LINDA'?'MASTER DATA':'CALIDAD';
+}
 function viewerName(u){return String(u.email||'').split('@')[0].replace(/\./g,' ').toUpperCase();}
 async function check(){
  verified=false; viewer=null;
- if(!ls.getItem(KEY)){if(candidate())clearPortal(); return false;}
+ if(!ls.getItem(KEY)){if(candidate()||ls.getItem('usuarioPortal')==='ROSA ESPINO')clearPortal(); return false;}
  try{const c=await getClient(); const {data,error}=await c.auth.getUser(); if(error)throw error;
  if(valid(data.user)&&candidate()){verified=true;}
- else if(viewerValid(data.user)&&ls.getItem('tipoUsuario')!=='INVITADO'){viewer=data.user;ls.setItem('usuarioPortal',viewerName(viewer));}
+ else if(viewerValid(data.user)&&ls.getItem('tipoUsuario')!=='INVITADO'){viewer=data.user;ls.setItem('usuarioPortal',viewerName(viewer));
+   try{const session=JSON.parse(ls.getItem('sesionActiva')||'null');if(session?.datos){Object.assign(session.datos,{nombre:viewerName(viewer),area:viewerArea(viewer),cuadrilla:'VISUALIZADOR'});ls.setItem('sesionActiva',JSON.stringify(session));}}catch(e){}}
  else throw Error('Sesion invalida');
  ls.setItem('adminPortal',String(verified));ls.setItem('permisoDashboards','true');return true;
  }catch(e){clearPortal();return false;}
@@ -61,9 +66,9 @@ async function login(email,password){
  verified=false;viewer=null;
  if(error||(!valid(data.user)&&!viewerValid(data.user))){if(!error)await c.auth.signOut({scope:'local'});throw Error('Acceso denegado');}
  verified=valid(data.user);if(!verified)viewer=data.user;
- return {nombre:verified?NAME:viewerName(viewer),admin:verified,rol:verified?'ADMIN':'VISUALIZADOR',cuadrilla:verified?'ADMIN':'VISUALIZADOR',area:'CALIDAD'};
+ return {nombre:verified?NAME:viewerName(viewer),admin:verified,rol:verified?'ADMIN':'VISUALIZADOR',cuadrilla:verified?'ADMIN':'VISUALIZADOR',area:verified?'CALIDAD':viewerArea(viewer)};
 }
-function profile(){return viewer?{nombre:viewerName(viewer),rol:'VISUALIZADOR',cuadrilla:'VISUALIZADOR',area:'CALIDAD'}:null;}
+function profile(){return viewer?{nombre:viewerName(viewer),rol:'VISUALIZADOR',cuadrilla:'VISUALIZADOR',area:viewerArea(viewer)}:null;}
 async function manageUsers(body){if(!isAdmin())throw Error('Acceso denegado');const c=await getClient();const {data,error}=await c.functions.invoke('portal-admin-users-',{body});if(error||!data?.ok)throw Error(data?.error||error?.message||'Operacion fallida');return data;}
 async function logout(){
     const had=verified||viewer||candidate()||!!ls.getItem(KEY);
@@ -113,7 +118,6 @@ const roles = Object.freeze({
   "LILIANA SOTELO": "CALIDAD",
   "MANUEL CHAGALA": "CALIDAD",
   "NATALIA JUAREZ": "CALIDAD",
-  "ROSA ESPINO": "CALIDAD",
   "SAMANTHA GONZALEZ": "CALIDAD",
   "SARA POZOS": "CALIDAD",
   "VALERIA FUENTES": "CALIDAD",
