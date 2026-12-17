@@ -4201,6 +4201,7 @@ th,td{
 
   </details>
 
+<div class="card" id="qualityOriginSection"><div class="card-head"><h2>Origen del producto · Quality Zone</h2></div><div class="card-body"><div class="field"><label for="qualityOrigin">¿El producto procede de alguno de estos orígenes?</label><select id="qualityOrigin" onchange="actualizarQualityOrigin()"><option value="">Seleccionar origen</option><option>China (FHC)</option><option>Bangkok</option><option>Brasil</option><option>India</option><option>USA</option><option>Alemania</option><option>Hungría</option><option>Otro origen</option></select></div><div id="qualityOriginStatus" class="alert alert-info" style="margin-top:8px">Selecciona el origen antes de calcular la muestra.</div></div></div>
 <div class="top-config-grid">
 
 <details class="card compact-section" id="archivoReciboSection" open>
@@ -5380,7 +5381,7 @@ function sincronizarFotoFinalLocal(){
     propietario:window.qaBorradorPropietario||usuarioQA?.nombre||"",
     tipoAuditoria:obtenerTipoAuditoria(),tipoRecibo:obtenerTipoRecibo(),
     cortina:document.getElementById("cortina")?.value||"",sto:document.getElementById("sto")?.value||"",
-    origen:document.getElementById("origen")?.value||"",turno:document.getElementById("turno")?.value||"",
+    qualityOrigin:qualityOriginActual(),tamanoLote:Number(document.getElementById("tamanoLote")?.value||0),origen:document.getElementById("origen")?.value||"",turno:document.getElementById("turno")?.value||"",
     cuadrilla:document.getElementById("cuadrilla")?.value||"",coordinador:document.getElementById("coordinador")?.value||"",
     observaciones:document.getElementById("observaciones")?.value||"",muestraCalculada,codigoLetraMuestra,
     resultadoAuditoria:obtenerEstadoResultadoDinamico(),
@@ -5784,7 +5785,7 @@ function guardarRespaldoEmergencia(){
       tipoRecibo:obtenerTipoRecibo(),
       cortina:document.getElementById("cortina")?.value||"",
       sto:document.getElementById("sto")?.value||"",
-      origen:document.getElementById("origen")?.value||"",
+      qualityOrigin:qualityOriginActual(),tamanoLote:Number(document.getElementById("tamanoLote")?.value||0),origen:document.getElementById("origen")?.value||"",
       turno:document.getElementById("turno")?.value||"",
       cuadrilla:document.getElementById("cuadrilla")?.value||"",
       coordinador:document.getElementById("coordinador")?.value||"",
@@ -5852,7 +5853,7 @@ async function guardarBorradorLocal(){
       tipoRecibo:obtenerTipoRecibo(),
       cortina:document.getElementById("cortina")?.value||"",
       sto:document.getElementById("sto")?.value||"",
-      origen:document.getElementById("origen")?.value||"",
+      qualityOrigin:qualityOriginActual(),tamanoLote:Number(document.getElementById("tamanoLote")?.value||0),origen:document.getElementById("origen")?.value||"",
       turno:document.getElementById("turno")?.value||"",
       cuadrilla:document.getElementById("cuadrilla")?.value||"",
       coordinador:document.getElementById("coordinador")?.value||"",
@@ -6030,7 +6031,7 @@ function fusionarEstadosAuditoria(localEstado, remotoEstado, remotoActualizado="
   const items=[];
   for(let i=0;i<max;i++)items.push(fusionarItemLpn(localItems[i],remotoItems[i],lf,rf));
   const out={...remoto,...local};
-  ["cortina","sto","origen","turno","cuadrilla","coordinador","observaciones","excelStoragePath","excelArchivoNombre","excelLocalId","tipoAuditoria","tipoRecibo","muestraCalculada","codigoLetraMuestra","resultadoAuditoria","origenCatalogoVersion"].forEach(k=>{
+  ["qualityOrigin","tamanoLote","cortina","sto","origen","turno","cuadrilla","coordinador","observaciones","excelStoragePath","excelArchivoNombre","excelLocalId","tipoAuditoria","tipoRecibo","muestraCalculada","codigoLetraMuestra","resultadoAuditoria","origenCatalogoVersion"].forEach(k=>{
     if(String(local[k]??"").trim()!=="")out[k]=local[k];
     else if(String(remoto[k]??"").trim()!=="")out[k]=remoto[k];
   });
@@ -6302,6 +6303,9 @@ async function restaurarEstadoBorrador(estado){
   const origenEl=document.getElementById("origen");
   if(origenEl)origenEl.value=origenCatalogo.includes(origenGuardado)?origenGuardado:"";
 
+  document.getElementById("qualityOrigin").value=estado.qualityOrigin||"";
+  document.getElementById("tamanoLote").value=estado.tamanoLote||"";
+  actualizarQualityOrigin(false);
   muestraCalculada=Number(estado.muestraCalculada||0);
   codigoLetraMuestra=estado.codigoLetraMuestra||"";
   excelStoragePath=estado.excelStoragePath||"";
@@ -6778,6 +6782,7 @@ function cambiarTipoAuditoria(){
   const tipoResumen=document.getElementById("tipoAuditoriaResumen");
   if(tipoResumen) tipoResumen.textContent=tiempoReal ? "Tiempo Real" : "Almacenaje";
   if(tipoSection) tipoSection.open=false;
+  document.getElementById("qualityOriginSection").classList.toggle("hidden",!tiempoReal);
 
   document
     .getElementById("archivoReciboSection")
@@ -7000,7 +7005,20 @@ function obtenerMuestraNivelII(lote){
 
 }
 
+function qualityZone(origen){
+  return ["China (FHC)","Bangkok","Brasil"].includes(origen)?"RED":["India","USA","Alemania","Hungría"].includes(origen)?"AMBER":"";
+}
+function qualityOriginActual(){return document.getElementById("qualityOrigin")?.value||"";}
+function actualizarQualityOrigin(recalcular=true){
+  const origen=qualityOriginActual(), zona=qualityZone(origen), el=document.getElementById("qualityOriginStatus");
+  el.className="alert "+(zona==="RED"?"alert-error":zona==="AMBER"?"alert-warning":"alert-info");
+  el.textContent=zona?zona+" · Muestreo obligatorio al 100%":origen?"No clasificado · Muestreo Nivel II":"Selecciona el origen antes de calcular la muestra.";
+  if(recalcular && origen && Number(document.getElementById("tamanoLote").value)>0)calcularMuestra();
+  if(recalcular)guardarBorrador();
+}
 function calcularMuestra(){
+  if(!qualityOriginActual()){alert("Selecciona el origen del producto antes de calcular la muestra.");return;}
+
 
   const lote =
     Number(
@@ -7017,8 +7035,8 @@ function calcularMuestra(){
 
   }
 
-  const resultado =
-    obtenerMuestraNivelII(lote);
+  const zona=qualityZone(qualityOriginActual());
+  const resultado = zona?{muestra:lote,letra:"100%"}:obtenerMuestraNivelII(lote);
 
   if(!resultado){
 
@@ -7030,6 +7048,9 @@ function calcularMuestra(){
 
   }
 
+  if(auditoriaActual.length>resultado.muestra && auditoriaActual.slice(resultado.muestra).some(x=>String(x.lpn||"").trim()||Object.keys(x.generales||{}).length||Object.keys(x.inventario||{}).length||Object.keys(x.pallet||{}).length||Object.keys(x.granel||{}).length)){
+    alert("El cambio reduciría la muestra y eliminaría capturas. Conserva el origen y tamaño correctos o inicia una auditoría nueva.");return;
+  }
   muestraCalculada =
     resultado.muestra;
 
@@ -7088,7 +7109,7 @@ function calcularMuestra(){
 
   const samplingSection=document.getElementById("samplingSection");
   const samplingHeaderStatus=document.getElementById("samplingHeaderStatus");
-  if(samplingHeaderStatus) samplingHeaderStatus.textContent=\`General II · \${resultado.muestra} LPN\`;
+  if(samplingHeaderStatus) samplingHeaderStatus.textContent=\`\${zona?zona+" · 100%":"General II"} · \${resultado.muestra} LPN\`;
   if(samplingSection) samplingSection.open=false;
 
 }
@@ -10106,6 +10127,10 @@ function checksRequeridosParaItem(
 
 function validarTiempoReal(){
   const faltantes=[];
+  const origenQA=qualityOriginActual(), loteQA=Number(document.getElementById("tamanoLote").value), zonaQA=qualityZone(origenQA);
+  if(!origenQA)faltantes.push("origen del producto / Quality Zone");
+  const planQA=zonaQA?{muestra:loteQA,letra:"100%"}:obtenerMuestraNivelII(loteQA);
+  if(!Number.isInteger(loteQA)||loteQA<1||!planQA||muestraCalculada!==planQA.muestra||codigoLetraMuestra!==planQA.letra)faltantes.push("recalcular la muestra según el origen y tamaño del lote");
   const campo=(id,nombre)=>{
     const el=document.getElementById(id);
     if(!String(el?.value??"").trim()) faltantes.push(nombre);
@@ -10859,6 +10884,8 @@ function construirDatosAuditoria(
         return {
 
           ...copia,
+          quality_origin:qualityOriginActual(),
+          quality_zone:qualityZone(qualityOriginActual()),
           tamano_lote:Number(document.getElementById("tamanoLote")?.value||0),
           codigo_muestreo:codigoLetraMuestra||"",
           cantidad_muestra:Number(muestraCalculada||auditoriaActual.length||0),
@@ -12072,7 +12099,7 @@ function renderReportes(){
         <td>\${escapeHtml(r.etiqueta||"—")}</td>
         <td class="hallazgos">\${hallazgos}</td>
         <td class="dictamen">\${escapeHtml(dictamen)}</td>
-        <td class="accion"><div style="display:flex;gap:4px;justify-content:center"><button type="button" class="btn btn-primary btn-small" onclick="generarPDFdesdeReporte(\${indiceGlobal})">PDF</button>\${dictamen==="RECHAZADO"?\`<button type="button" class="btn btn-secondary btn-small" onclick="generarCorreoAuditoria(\${indiceGlobal})">Correo</button>\`:\`<button type="button" class="btn btn-secondary btn-small" disabled title="El correo solo está disponible cuando el dictamen de muestreo es RECHAZADO" style="opacity:.45;cursor:not-allowed">Correo</button>\`}</div></td>
+        <td class="accion"><div style="display:flex;gap:4px;justify-content:center"><button type="button" class="btn btn-primary btn-small" onclick="generarPDFdesdeReporte(\${indiceGlobal})">PDF</button><button type="button" class="btn btn-secondary btn-small" onclick="generarCorreoAuditoria(\${indiceGlobal})">Correo</button></div></td>
       </tr>\`;
   }).join("");
 
@@ -12160,11 +12187,7 @@ async function generarCorreoAuditoria(indice){
   const codigos=obtenerCodigosRegistro(r);
   const resultadoMuestreo=obtenerDictamenMuestreoRegistro(r);
   const hallazgos=resultadoMuestreo.hallazgos;
-  if(resultadoMuestreo.dictamen!=="RECHAZADO"){
-    mostrarAlertaQA(\`No se puede enviar correo: el dictamen por muestreo es \${resultadoMuestreo.dictamen}. Con el criterio Ac=\${resultadoMuestreo.aceptaHasta} / Re=\${resultadoMuestreo.rechazaDesde}, se requiere alcanzar \${resultadoMuestreo.rechazaDesde} tarimas con hallazgo para dictaminar RECHAZADO.\`,"warning","Correo no disponible para auditorías aceptadas");
-    return;
-  }
-  if(!hallazgos.length){mostrarAlertaQA("El correo solo está disponible para auditorías rechazadas por el criterio de muestreo.","warning","Auditoría sin hallazgos");return;}
+  const rechazado=resultadoMuestreo.dictamen==="RECHAZADO";
   const primera=codigos[0]||{};
   const valorNumerico=(...valores)=>{
     for(const valor of valores){
@@ -12202,7 +12225,7 @@ async function generarCorreoAuditoria(indice){
   const dictamenMuestreo=resultadoMuestreo.dictamen==="RECHAZADO"?"SE EXCEDE EL NÚMERO DE RECHAZO: RECIBO RECHAZADO":"NO SE EXCEDE EL NÚMERO DE RECHAZO: RECIBO ACEPTADO SEGÚN ESTE CRITERIO";
   const master=String(r.sto||primera.sto||"[MASTER RECEIPT NO REGISTRADO]");
   const origen=String(r.origen||primera.origen||"[ORIGEN NO REGISTRADO]");
-  const asunto=\`RECHAZO SIMULADO | \${master} | \${origen}\`;
+  const asunto=\`\${rechazado?"RECHAZO SIMULADO":"RECIBO APROBADO"} | \${master} | \${origen}\`;
   const paginasPdfPorLpn={};
   let paginaPdf=1,yPdf=83;
   codigos.forEach((item,idx)=>{
@@ -12223,7 +12246,7 @@ async function generarCorreoAuditoria(indice){
     return \`\${i+1}. LPN: \${c.lpn||"NO REGISTRADA"}
 Hallazgo: \${c.error_detalle||construirDetalleAutomatico(c)||"Sin detalle registrado"}
 Tipo: \${c.error_tipo||"NO ESPECIFICADO"}
-Evidencia fotográfica: página \${pagina||"consultar apartado de evidencia de esta LPN"} del PDF de auditoría.\`;
+Evidencia fotográfica: consultar apartado de esta LPN en el PDF de auditoría.\`;
   }).join("\\n\\n");
   const cuerpo=\`Buenas tardes.
 Estimado equipo.
@@ -12233,12 +12256,12 @@ Les comparto el resultado de auditoría definido para la STO \${master}. Código
 
 Resultado de la muestra: \${totalAprobadas} tarimas aprobadas y \${totalRechazadas} tarimas rechazadas por presentar hallazgos. Para el código de muestra \${codigoMuestra||"no identificado"}, el criterio operativo configurado es aceptar hasta \${aceptaHasta} tarima(s) con hallazgo y rechazar a partir de \${rechazaDesde}. \${dictamenMuestreo} (\${totalRechazadas} tarima(s) con hallazgo).
 
-Se identificó desalineación entre camas, con riesgo de colapso, ya que están en forma de escalera.
+Quality Zone: \${primera.quality_zone||"NO CLASIFICADO / NO REGISTRADO"}\nOrigen del producto: \${primera.quality_origin||"NO REGISTRADO"}\nMuestreo: \${primera.quality_zone?"100%":"Nivel II / histórico"}
 
 DESVIACIONES:
 \${desviaciones||"No hay hallazgos registrados."}
 
-ID DE QUEJA: <COLOCA AQUÍ EL ID>
+\${rechazado?"ID DE QUEJA: <COLOCA AQUÍ EL ID>":""}
 
 Folio de auditoría: \${r.folio||""}
 Origen: \${origen}
@@ -12280,7 +12303,7 @@ Origen: \${origen}
     abrirCorreo();
     const pdfGenerado=await pdfPromise;
     if(pdfGenerado){
-      mostrarAlertaQA(\`Se descargó el PDF de la auditoría (\${nombrePdf}). No olvides adjuntar también el PDF de la incidencia y el número de ID de la Power App.\`,"info","PDF de auditoría descargado");
+      mostrarAlertaQA(\`Se descargó el PDF de la auditoría (\${nombrePdf}). \${rechazado?"Adjunta el PDF de auditoría, el PDF de incidencia y el ID de Power App.":"Adjunta el PDF de auditoría al correo de aprobación."}\`,"info","PDF de auditoría descargado");
     }else{
       mostrarAlertaQA("Se abrió el correo, pero no fue posible generar el PDF automáticamente. Usa la opción PDF de auditoría y adjúntalo manualmente.","warning","Adjunto pendiente");
     }
@@ -12350,6 +12373,11 @@ async function generarPDFRegistro(r){
     y=bloque("DATOS DE AUDITORÍA",y);
     campo(10,y,45,"Folio",r.folio);campo(58,y,45,"Auditor",r.nombre);campo(106,y,45,"Fecha",fecha);campo(154,y,46,"Turno",r.turno);y+=14;
     campo(10,y,45,"Cuadrilla",r.cuadrilla);campo(58,y,45,"STO",r.sto);campo(106,y,45,"Origen",r.origen);campo(154,y,46,"Tipo recibo",tipoRecibo);y+=14;
+    const qaOrigen=codigos[0]?.quality_origin;
+    const qaZona=codigos[0]?.quality_zone;
+    if(qaOrigen){
+      campo(10,y,60,"Origen del producto",qaOrigen);campo(73,y,60,"Quality Zone",qaZona||"NO CLASIFICADO");campo(136,y,64,"Muestreo",qaZona?"100%":"NIVEL II");y+=14;
+    }
     const resultadoMuestreoPDF=obtenerDictamenMuestreoRegistro(r);
     campo(10,y,60,"Cortina",r.cortina);campo(73,y,60,"Desviación",desviacion);campo(136,y,64,"Dictamen",codigos.length?resultadoMuestreoPDF.dictamen:"PENDIENTE");y+=18;
     if(codigos.length){
@@ -12430,6 +12458,7 @@ function limpiarFormulario(){
   ["cortina","sto","origen","turno","cuadrilla","coordinador","observaciones"].forEach(id=>{
     const el=document.getElementById(id);if(el)el.value="";
   });
+  document.getElementById("qualityOrigin").value="";actualizarQualityOrigin(false);
   const inputExcel=document.getElementById("archivoExcel");if(inputExcel)inputExcel.value="";
   const lote=document.getElementById("tamanoLote");if(lote){lote.value="";lote.readOnly=false;lote.classList.remove("readonly-excel");}
   const sample=document.getElementById("sampleResult");if(sample)sample.classList.add("hidden");
