@@ -153,7 +153,7 @@ function validState(x){
     x.settings && Number.isFinite(+x.settings.rest) && x.source && typeof x.source.name==='string' && typeof x.source.sheet==='string' && typeof x.source.first==='string' && typeof x.source.last==='string' && Number.isFinite(+x.nextId)
 }
 let pendingSnapshot=null, saving=false, revision=window.TURNOS_REVISION, saveFailed=false;
-function syncStatus(message){document.getElementById('syncStatus').textContent=message;}
+function syncStatus(message){const el=document.getElementById('syncStatus');el.textContent=message;el.dataset.state=saveFailed?'error':saving&&message==='Guardando…'?'busy':'ok';document.getElementById('retrySync').hidden=!saveFailed;}
 function persist(){pendingSnapshot=clone(state);saveFailed=false;flushSave();}
 async function flushSave(){
   if(saving||!pendingSnapshot)return;
@@ -475,7 +475,7 @@ function schedule(){
   const ctl=isDay?dateControl():monthControl();
   const nav=isRange?'<div class="date-nav"><label class="control">Desde <input type="date" id="rangeStart" value="'+rangeStart+'"></label><label class="control">Hasta <input type="date" id="rangeEnd" value="'+rangeEnd+'"></label></div>':'<div class="date-nav">'+button('',isDay?'prev-day':'prev-month','left','icon-btn','aria-label="Anterior"')+ctl+button('',isDay?'next-day':'next-month','chevron','icon-btn','aria-label="Siguiente"')+'</div>';
   const filter='<label class="control"><select id="schedulePerson" aria-label="Analista">'+selectOptions([{value:'',label:'Todos los analistas'},...realStaff().map(p=>({value:p.id,label:p.name}))],schedulePerson)+'</select></label>';
-  return '<div class="role-toolbar"><div class="role-toolbar-left">'+scheduleSwitcher()+nav+filter+button('Hoy','today','','btn small')+'</div>'+button('Compartir rol','role-individual','download','btn btn-primary')+'</div>'+ '<h1 class="work-date">'+esc(isRange?dateLabel(rangeStart,true)+' — '+dateLabel(rangeEnd,true):isDay?longDate(daySelected):monthLabel(month))+'</h1>'+(schedulePerson?individualSchedule():isDay?dailyHtml():monthlyCalendar())
+  return '<div class="smo-page-title"><h1>Rol de turnos</h1><div class="header-actions">'+button('Compartir rol','role-individual','download','btn')+button('Nueva incidencia','new-incident','plus','btn btn-primary')+'</div></div><div class="role-toolbar"><div class="role-toolbar-left">'+scheduleSwitcher()+nav+filter+button('Hoy','today','','btn small')+'</div></div>'+ '<h1 class="work-date">'+esc(isRange?dateLabel(rangeStart,true)+' — '+dateLabel(rangeEnd,true):isDay?longDate(daySelected):monthLabel(month))+'</h1>'+(schedulePerson?individualSchedule():isDay?dailyHtml():monthlyCalendar())
 }
 function individualSchedule(){
   const start=scheduleMode==='range'?rangeStart:scheduleMode==='day'?daySelected:month+'-01';
@@ -496,7 +496,7 @@ function incidents(){
   let list=filteredIncidents();
   let trs=list.map(i=>'<tr class="clickable" data-action="open-incident" data-id="'+i.id+'" tabindex="0"><td class="strong">#'+i.id+'</td><td>'+dateLabel(i.date,true)+'</td><td>'+shiftBadge(standardShift(i))+' <span class="strong">'+displayHours(i)+'</span></td><td class="td-incident"><strong>'+esc(i.reason||i.type)+'</strong>'+(i.absent?'<span class="muted">'+esc(personName(i.absent))+'</span>':'')+'</td><td>'+badge(i.status)+'</td><td>'+esc(i.assigned?personName(i.assigned):'—')+'</td><td class="row-chevron">'+icon('chevron',14)+'</td></tr>').join('');
   const pend=monthly().filter(pending).length, prog=monthly().filter(x=>committed.includes(x.status)).length;
-  return pageHead('Incidencias','',monthControl()+button('Exportar','export-incidents','download','btn'))+
+  return pageHead('Incidencias','',monthControl()+button('Exportar','export-incidents','download','btn')+button('Nueva incidencia','new-incident','plus','btn btn-primary'))+
     '<section class="card"><div class="toolbar"><label class="field-control grow">'+icon('search',16)+'<input id="incidentSearch" type="search" placeholder="Buscar folio, motivo o analista" value="'+esc(search)+'" aria-label="Buscar incidencias"></label><label class="field-control"><select id="statusFilter" aria-label="Filtrar estado">'+['Todos',...statusList].map(s=>'<option '+(s===statusFilter?'selected':'')+'>'+esc(s)+'</option>').join('')+'</select></label><label class="field-control"><select id="typeFilter" aria-label="Filtrar tipo">'+['Todas',...types].map(t=>'<option '+(t===typeFilter?'selected':'')+'>'+esc(t)+'</option>').join('')+'</select></label></div>'+
     '<div class="table-wrap"><table class="data-table"><thead><tr><th>Folio</th><th>Fecha</th><th>Turno / tramo</th><th>Motivo</th><th>Estado</th><th>Asignado</th><th></th></tr></thead><tbody>'+trs+'</tbody></table></div>'+
     (!list.length?'<div class="empty"><strong>Sin registros para estos filtros</strong>Selecciona otro mes o crea una incidencia.</div>':'')+

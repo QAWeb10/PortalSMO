@@ -530,20 +530,22 @@ input[type=month]{color:#314660;min-width:132px}
 .role-toolbar-left{flex-wrap:wrap}.role-toolbar .control select{max-width:230px}.role-toolbar .date-nav{flex-wrap:wrap}</style>
 <script src="portal-auth.js?v=20261218-horarios"></script>
 <style>#protectedContent[hidden]{display:none!important}#syncStatus{font-size:12px}</style>
+<link rel="stylesheet" href="horarios-smo.css">
 </head>
 <body>
 <div id="authStatus" role="status" style="padding:24px;text-align:center">Validando acceso administrativo… <a href="index.html">Volver al portal</a></div>
 <div id="protectedContent" hidden>
 <div id="app" class="compact-app">
   <header class="compact-topbar">
-    <div class="compact-brand"><div class="brand-mark">QA</div><strong>Turnos</strong></div>
+    <div class="compact-brand"><div class="brand-mark">QA</div><div class="smo-titles"><small>PORTAL DE CALIDAD · SITE SMO</small><strong>Horarios y tiempo extra</strong></div></div>
     <nav id="nav" aria-label="Navegación principal"></nav>
-    <div class="compact-top-actions"><a href="index.html" class="btn">Portal SMO</a><span id="syncStatus" role="status">Conectando…</span><button id="retrySync" class="btn" type="button">Reintentar guardado</button>
+    <div class="compact-top-actions"><a href="index.html" class="smo-home" aria-label="Inicio del portal"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10l9-7 9 7v11h-6v-7H9v7H3z"/></svg> Inicio</a>
       <button class="icon-btn gear-btn" type="button" data-action="go-settings" aria-label="Configuración" title="Configuración"><span data-icon="settings"></span></button>
-      <button class="btn btn-primary" data-action="new-incident"><span data-icon="plus"></span><span>Nueva incidencia</span></button>
+
     </div>
   </header>
   <main id="main" tabindex="-1"></main>
+  <footer class="smo-footer"><span>Portal de Calidad · Site SMO</span><div class="smo-sync"><span id="syncStatus" role="status">Conectando…</span><button id="retrySync" class="btn small" type="button" hidden>Reintentar guardado</button></div></footer>
 </div>
 <div id="overlay" class="overlay" hidden></div>
 <div id="drawer" class="drawer" role="dialog" aria-modal="true" aria-label="Detalle de incidencia" hidden></div>

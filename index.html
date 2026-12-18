@@ -3300,8 +3300,6 @@ INGRESAR
           </span>
           <span class="home-arrow">›</span>
         </button>
-        <button id="btnMasterPlan" class="home-card home-auditoria" style="display:none" onclick="location.href='https://itzelperezxochitemo-cell.github.io/MasterPlan/'"><span class="home-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6M9 11l2 2 4-4M9 17h6"/></svg></span><span class="home-card-text"><span class="tituloBoton">Master Plan</span><span class="subtituloBoton">Seguimiento de planes de acción</span></span><span class="home-arrow">›</span></button>
-        <button id="btnHorarios" class="home-card home-auditoria" style="display:none" onclick="location.href='horarios.html'"><span class="home-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18M7 14h3M14 14h3M7 17h3"/></svg></span><span class="home-card-text"><span class="tituloBoton">Horarios y tiempo extra</span><span class="subtituloBoton">Rol de analistas e incidencias</span></span><span class="home-arrow">›</span></button>
         <button id="btnCierreTurno" class="home-card home-auditoria" style="display:none" onclick="location.href='cierre-turno.html'" aria-label="Abrir cierre de turno">
           <span class="home-card-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -3384,16 +3382,25 @@ INGRESAR
       </div>
     </section>
 
-    <section class="home-section" id="homeRespaldoSection" style="display:none">
-      <div class="home-section-head"><div><div class="home-section-kicker">ADMINISTRACIÓN · MANTENIMIENTO</div><h2 style="color:white">Respaldo y almacenamiento</h2></div></div>
+    <div class="home-management-row" id="homeManagementRow" style="display:none">
+    <section class="home-management-block" id="homeRespaldoSection" style="display:none">
+      <div class="home-section-head"><div><div class="home-section-kicker">ADMINISTRACIÓN · MANTENIMIENTO</div><h2>Respaldo y almacenamiento</h2></div></div>
       <div class="home-admin-card-grid">
       <button id="btnRespaldoAlmacenamiento" class="home-card home-data" style="display:none" onclick="location.href='respaldo-almacenamiento.html'">
         <span class="home-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg></span>
-        <span class="home-card-text"><span class="tituloBoton">Centro de Respaldo y Almacenamiento</span><span class="subtituloBoton">Protege tus evidencias · PDF históricos y fotografías organizados por fecha</span></span><span class="home-arrow" aria-hidden="true">›</span>
+        <span class="home-card-text"><span class="tituloBoton">Respaldo y almacenamiento</span><span class="subtituloBoton">PDF y fotografías por fecha</span></span><span class="home-arrow" aria-hidden="true">›</span>
       </button>
       <button id="btnPortalUsers" class="home-card home-data" style="display:none" onclick="administrarUsuarios()"><span class="home-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="7" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3M16 4a3 3 0 0 1 0 6M17 13a5 5 0 0 1 4 5v2"/></svg></span><span class="home-card-text"><span class="tituloBoton">Administración de usuarios</span><span class="subtituloBoton">Crear y gestionar visualizadores</span></span><span class="home-arrow">›</span></button>
       </div>
     </section>
+    <section class="home-management-block" id="homePlanningSection" style="display:none">
+      <div class="home-section-head"><div><div class="home-section-kicker">GESTIÓN · PLANIFICACIÓN</div><h2>Planeación y seguimiento</h2></div></div>
+      <div class="home-admin-card-grid">
+      <button id="btnMasterPlan" class="home-card home-auditoria" style="display:none" onclick="location.href='https://itzelperezxochitemo-cell.github.io/MasterPlan/'"><span class="home-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6M9 11l2 2 4-4M9 17h6"/></svg></span><span class="home-card-text"><span class="tituloBoton">Master Plan</span><span class="subtituloBoton">Seguimiento de planes de acción</span></span><span class="home-arrow">›</span></button>
+      <button id="btnHorarios" class="home-card home-auditoria" style="display:none" onclick="location.href='horarios.html'"><span class="home-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18M7 14h3M14 14h3M7 17h3"/></svg></span><span class="home-card-text"><span class="tituloBoton">Horarios y tiempo extra</span><span class="subtituloBoton">Rol de analistas e incidencias</span></span><span class="home-arrow">›</span></button>
+      </div>
+    </section>
+    </div>
     <section class="home-section home-section-data" id="homeConcentradosSection">
       <div class="home-section-head">
         <div>
@@ -3970,13 +3977,16 @@ const moduleButtons = {
 }
   ;
 function visibility(el,allowed){
-    if(el)el.style.setProperty('display',allowed?(el.classList.contains('home-card')?'grid':'block'):'none','important');
+    if(el)el.style.setProperty('display',allowed?((el.classList.contains('home-card')||el.id==='homeManagementRow')?'grid':'block'):'none','important');
     }
 for(const [id,path] of Object.entries(moduleButtons))visibility(document.getElementById(id),PortalAuth.canAccess(path));
 const admin=PortalAuth.isAdmin();
 const dashboards=PortalAuth.canAccess('dashboard.html');
 for(const id of ['btnExcelAlertas','btnExcelAuditorias','btnExcelIncidencias','btnExcelEmbarques'])visibility(document.getElementById(id),admin);
 visibility(document.getElementById('homeRespaldoSection'),admin);
+const planning = PortalAuth.canAccess('horarios.html') || PortalAuth.canAccess('https://itzelperezxochitemo-cell.github.io/MasterPlan/');
+visibility(document.getElementById('homePlanningSection'),planning);
+visibility(document.getElementById('homeManagementRow'),admin || planning);
 visibility(document.getElementById('btnPortalUsers'),admin);
 visibility(document.getElementById('tituloDashboards')?.closest('.home-section'),dashboards);
 visibility(document.getElementById('tituloConcentrados')?.closest('.home-section'),admin);
@@ -6652,6 +6662,27 @@ html.smo-session-pending body:has(#loginBox:not(.hidden))::before,html.smo-sessi
  <p id="viewerStatus" role="status"></p>
  <div class="viewerTable"><table><thead><tr><th>Usuario</th><th>Estado</th><th>Último acceso</th><th>Acciones</th></tr></thead><tbody id="viewerRows"></tbody></table></div>
 </dialog>
+
+<style id="smo-management-uniform">
+#homeBox #homeManagementRow {width:var(--home-desktop-width,94%)!important;max-width:1800px!important;margin:0 auto 24px!important;padding:0!important;background:transparent!important;grid-template-columns:minmax(0,1fr)!important;gap:20px!important;}
+#homeBox #homeManagementRow > .home-management-block {background:transparent!important;box-shadow:none!important;border:0!important;width:100%!important;max-width:none!important;min-width:0!important;padding:0!important;margin:0!important;}
+#homeBox #homeManagementRow .home-section-head {background:transparent!important;margin:0 0 10px!important;padding:0!important;}
+#homeBox #homeManagementRow .home-section-kicker {color:#52677e!important;}
+#homeBox #homeManagementRow .home-section-head h2 {color:#17365e!important;}
+#homeBox #homeManagementRow #homeRespaldoSection .home-admin-card-grid,#homeBox #homeManagementRow #homePlanningSection .home-admin-card-grid {display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:12px!important;width:100%!important;max-width:none!important;grid-auto-rows:112px!important;}
+#homeBox #homeManagementRow #homeRespaldoSection .home-card,#homeBox #homeManagementRow #homePlanningSection .home-card {width:100%!important;min-width:0!important;height:112px!important;min-height:112px!important;max-height:none!important;margin:0!important;padding:14px!important;grid-template-columns:36px minmax(0,1fr) 12px!important;grid-template-rows:auto!important;align-items:center!important;gap:10px!important;border-radius:13px!important;text-align:left!important;box-sizing:border-box!important;}
+#homeBox #homeManagementRow .home-card .home-card-icon {grid-area:1/1!important;position:static!important;width:36px!important;height:36px!important;margin:0!important;}
+#homeBox #homeManagementRow .home-card-text {grid-area:1/2!important;display:flex!important;flex-direction:column!important;align-items:flex-start!important;min-width:0!important;text-align:left!important;margin:0!important;}
+#homeBox #homeManagementRow .tituloBoton {font-size:13px!important;line-height:1.25!important;color:#142e49!important;white-space:normal!important;}
+#homeBox #homeManagementRow .subtituloBoton {font-size:11px!important;line-height:1.35!important;color:#52677e!important;white-space:normal!important;}
+#homeBox #homeManagementRow .home-arrow {grid-area:1/3!important;position:static!important;margin:0!important;color:#426486!important;}
+#homeBox #homeManagementRow #homePlanningSection .home-card {background:#fff!important;border:1px solid #dce3eb!important;}
+#homeBox #homeManagementRow #homePlanningSection .home-card-icon {background:#dce7f1!important;color:#254b70!important;}
+@media(min-width:981px){#homeBox #homeManagementRow #homeRespaldoSection .home-admin-card-grid,#homeBox #homeManagementRow #homePlanningSection .home-admin-card-grid {grid-auto-rows:96px!important;}#homeBox #homeManagementRow #homeRespaldoSection .home-card,#homeBox #homeManagementRow #homePlanningSection .home-card {height:96px!important;min-height:96px!important;}}
+@media(min-width:1400px){#homeBox #homeManagementRow #homeRespaldoSection .home-admin-card-grid,#homeBox #homeManagementRow #homePlanningSection .home-admin-card-grid {grid-template-columns:repeat(5,minmax(0,1fr))!important;}}
+@media(max-width:800px){#homeBox #homeManagementRow #homeRespaldoSection .home-admin-card-grid,#homeBox #homeManagementRow #homePlanningSection .home-admin-card-grid {grid-template-columns:repeat(2,minmax(0,1fr))!important;}}
+@media(max-width:560px){#homeBox #homeManagementRow #homeRespaldoSection .home-admin-card-grid,#homeBox #homeManagementRow #homePlanningSection .home-admin-card-grid {grid-template-columns:minmax(0,1fr)!important;grid-auto-rows:88px!important;}#homeBox #homeManagementRow #homeRespaldoSection .home-card,#homeBox #homeManagementRow #homePlanningSection .home-card {height:88px!important;min-height:88px!important;}}
+</style>
 </body>
 </html>
 `);
@@ -6665,6 +6696,28 @@ html.smo-session-pending body:has(#loginBox:not(.hidden))::before,html.smo-sessi
     background: #D6F2DF !important;
     color: #286749 !important;
   }
+</style>
+
+
+<style id="smo-management-uniform">
+#homeBox #homeManagementRow {width:var(--home-desktop-width,94%)!important;max-width:1800px!important;margin:0 auto 24px!important;padding:0!important;background:transparent!important;grid-template-columns:minmax(0,1fr)!important;gap:20px!important;}
+#homeBox #homeManagementRow > .home-management-block {background:transparent!important;box-shadow:none!important;border:0!important;width:100%!important;max-width:none!important;min-width:0!important;padding:0!important;margin:0!important;}
+#homeBox #homeManagementRow .home-section-head {background:transparent!important;margin:0 0 10px!important;padding:0!important;}
+#homeBox #homeManagementRow .home-section-kicker {color:#52677e!important;}
+#homeBox #homeManagementRow .home-section-head h2 {color:#17365e!important;}
+#homeBox #homeManagementRow #homeRespaldoSection .home-admin-card-grid,#homeBox #homeManagementRow #homePlanningSection .home-admin-card-grid {display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:12px!important;width:100%!important;max-width:none!important;grid-auto-rows:112px!important;}
+#homeBox #homeManagementRow #homeRespaldoSection .home-card,#homeBox #homeManagementRow #homePlanningSection .home-card {width:100%!important;min-width:0!important;height:112px!important;min-height:112px!important;max-height:none!important;margin:0!important;padding:14px!important;grid-template-columns:36px minmax(0,1fr) 12px!important;grid-template-rows:auto!important;align-items:center!important;gap:10px!important;border-radius:13px!important;text-align:left!important;box-sizing:border-box!important;}
+#homeBox #homeManagementRow .home-card .home-card-icon {grid-area:1/1!important;position:static!important;width:36px!important;height:36px!important;margin:0!important;}
+#homeBox #homeManagementRow .home-card-text {grid-area:1/2!important;display:flex!important;flex-direction:column!important;align-items:flex-start!important;min-width:0!important;text-align:left!important;margin:0!important;}
+#homeBox #homeManagementRow .tituloBoton {font-size:13px!important;line-height:1.25!important;color:#142e49!important;white-space:normal!important;}
+#homeBox #homeManagementRow .subtituloBoton {font-size:11px!important;line-height:1.35!important;color:#52677e!important;white-space:normal!important;}
+#homeBox #homeManagementRow .home-arrow {grid-area:1/3!important;position:static!important;margin:0!important;color:#426486!important;}
+#homeBox #homeManagementRow #homePlanningSection .home-card {background:#fff!important;border:1px solid #dce3eb!important;}
+#homeBox #homeManagementRow #homePlanningSection .home-card-icon {background:#dce7f1!important;color:#254b70!important;}
+@media(min-width:981px){#homeBox #homeManagementRow #homeRespaldoSection .home-admin-card-grid,#homeBox #homeManagementRow #homePlanningSection .home-admin-card-grid {grid-auto-rows:96px!important;}#homeBox #homeManagementRow #homeRespaldoSection .home-card,#homeBox #homeManagementRow #homePlanningSection .home-card {height:96px!important;min-height:96px!important;}}
+@media(min-width:1400px){#homeBox #homeManagementRow #homeRespaldoSection .home-admin-card-grid,#homeBox #homeManagementRow #homePlanningSection .home-admin-card-grid {grid-template-columns:repeat(5,minmax(0,1fr))!important;}}
+@media(max-width:800px){#homeBox #homeManagementRow #homeRespaldoSection .home-admin-card-grid,#homeBox #homeManagementRow #homePlanningSection .home-admin-card-grid {grid-template-columns:repeat(2,minmax(0,1fr))!important;}}
+@media(max-width:560px){#homeBox #homeManagementRow #homeRespaldoSection .home-admin-card-grid,#homeBox #homeManagementRow #homePlanningSection .home-admin-card-grid {grid-template-columns:minmax(0,1fr)!important;grid-auto-rows:88px!important;}#homeBox #homeManagementRow #homeRespaldoSection .home-card,#homeBox #homeManagementRow #homePlanningSection .home-card {height:88px!important;min-height:88px!important;}}
 </style>
 </body>
 </html>

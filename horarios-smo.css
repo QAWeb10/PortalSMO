@@ -1,0 +1,32 @@
+/* Paleta y jerarquía del Portal de Calidad SMO. */
+:root{--navy:#061d43;--navy2:#092b5c;--blue:#0878d1;--blue-dark:#064b91;--ink:#102b55;--muted:#73839a;--line:#dce5f0;--bg:#f1f5fb;--radius:16px;--shadow:0 7px 24px rgba(20,54,94,.07)}
+html,body{font-family:Inter,"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--ink)}
+#app.compact-app{display:flex;flex-direction:column}
+.compact-topbar{height:auto;min-height:64px;padding:10px 28px;gap:24px;background:linear-gradient(105deg,#061d43,#092b5c 72%,#0a376e);border-bottom:1px solid #82b9eb3d;box-shadow:0 5px 18px #0519371f;flex-wrap:wrap}
+.compact-brand .brand-mark{background:transparent;border-radius:0;border-right:1px solid #ffffff45;padding-right:12px;width:auto;height:34px;font-size:26px;font-weight:900}
+.smo-titles small{display:block;color:#9bc8ef;font-size:10px;font-weight:800;letter-spacing:.1em;margin-bottom:4px}
+.compact-brand strong{display:block;font-size:15px;color:white}
+.compact-topbar nav{justify-content:center;flex:1 1 auto;gap:8px}
+.compact-topbar .nav-btn{color:#dceafb;padding:9px 14px}
+.compact-topbar .nav-btn.active{background:#ffffff1c;box-shadow:inset 0 -2px #49b9f0;color:#fff}
+.smo-home{display:inline-flex;align-items:center;gap:7px;color:white;text-decoration:none;font-size:12px;font-weight:700;padding:9px 12px;border:1px solid #ffffff40;border-radius:9px}
+.smo-home:hover{background:#ffffff18}
+#app.compact-app #main{max-width:1440px;padding:24px 28px;flex:1}
+.smo-page-title{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;flex-wrap:wrap}
+.smo-page-title h1,.page-heading h1{font-size:23px;color:var(--ink);letter-spacing:-.35px}
+.role-toolbar{background:white;border:1px solid var(--line);border-radius:14px;padding:12px 14px;box-shadow:var(--shadow);margin-bottom:16px}
+.role-toolbar-left{width:100%;gap:8px}
+.work-date{font-size:18px;color:var(--ink);margin-bottom:12px}
+.btn{border-radius:10px;font-weight:700;color:var(--ink);border-color:#d7e0eb}
+.btn-primary{background:linear-gradient(110deg,#f45a00,#f47713);border-color:#f45a00;color:white;box-shadow:0 5px 13px #f45a002e}
+.btn-primary:hover{background:#d94f00;border-color:#d94f00;color:white}
+.card-head{background:linear-gradient(100deg,#eaf3fc,#f5f8fd);color:var(--ink)}
+.role-sheet-head{background:linear-gradient(105deg,#061d43,#092b5c 72%,#0a376e)}
+.role-sheet-mark{background:#0878d1}
+.smo-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 28px;border-top:1px solid var(--line);color:var(--muted);font-size:11px}
+.smo-sync{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#syncStatus{font-size:11px;display:inline-flex;align-items:center;gap:6px}
+#syncStatus:before{content:'';width:7px;height:7px;border-radius:50%;background:#18774e}
+#syncStatus[data-state=error]{color:#b42318}#syncStatus[data-state=error]:before{background:#b42318}#syncStatus[data-state=busy]:before{background:#ad650e}
+@media(max-width:760px){.compact-topbar{gap:8px;padding:10px 12px}.compact-topbar nav{order:3;flex-basis:100%;justify-content:flex-start}.compact-brand strong{font-size:13px}.smo-titles small{font-size:8px}.compact-top-actions{margin-left:auto}#app.compact-app #main{padding:16px 12px}.smo-footer{padding:12px}.smo-page-title h1{font-size:20px}}
+@media print{.smo-footer,.smo-page-title{display:none!important}}
