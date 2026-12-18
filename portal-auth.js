@@ -164,6 +164,7 @@ const access = Object.freeze({
  'dds-qa-smo.html':['ADMIN','VISUALIZADOR'],
  'master plan.html':['ADMIN','VISUALIZADOR'],
  'cierre-turno.html':['ADMIN','CALIDAD'],
+ 'horarios.html':['ADMIN'],
  'respaldo-almacenamiento.html':['ADMIN']
 }
   );

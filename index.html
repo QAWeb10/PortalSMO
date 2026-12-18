@@ -6,7 +6,7 @@
 <title>PortalSMO</title>
 <link rel="preconnect" href="https://mefshrfkdtmvfrcpzumi.supabase.co">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<script src="portal-auth.js?v=20261217-masterdata"></script>
+<script src="portal-auth.js?v=20261218-horarios"></script>
 </head>
 <body>
 <style>
@@ -3301,6 +3301,7 @@ INGRESAR
           <span class="home-arrow">›</span>
         </button>
         <button id="btnMasterPlan" class="home-card home-auditoria" style="display:none" onclick="location.href='https://itzelperezxochitemo-cell.github.io/MasterPlan/'"><span class="home-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6M9 11l2 2 4-4M9 17h6"/></svg></span><span class="home-card-text"><span class="tituloBoton">Master Plan</span><span class="subtituloBoton">Seguimiento de planes de acción</span></span><span class="home-arrow">›</span></button>
+        <button id="btnHorarios" class="home-card home-auditoria" style="display:none" onclick="location.href='horarios.html'"><span class="home-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18M7 14h3M14 14h3M7 17h3"/></svg></span><span class="home-card-text"><span class="tituloBoton">Horarios y tiempo extra</span><span class="subtituloBoton">Rol de analistas e incidencias</span></span><span class="home-arrow">›</span></button>
         <button id="btnCierreTurno" class="home-card home-auditoria" style="display:none" onclick="location.href='cierre-turno.html'" aria-label="Abrir cierre de turno">
           <span class="home-card-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -3960,7 +3961,7 @@ const iniciales = nombrePartes.length > 1
 usuarioEl.setAttribute("data-initials", iniciales.toUpperCase());
 
 const moduleButtons = {
- btnCierreTurno:'cierre-turno.html', btnAlertas:'Alertas de calidad.html', btnAuditoria:'Auditoria recibo.html',
+ btnHorarios:'horarios.html', btnCierreTurno:'cierre-turno.html', btnAlertas:'Alertas de calidad.html', btnAuditoria:'Auditoria recibo.html',
  btnIncidencia:'Incidencia en Recibo.html', btnAuditoriasEmbarques:'Auditorias embarques.html',
  btnDashboardAlertas:'dashboard.html', btnDashboardAuditorias:'dashboard-auditorias.html',
  btnDashboardIncidencias:'dashboard-incidencias.html', btnDashboardQuejas:'Dashboard_Quejas.html',
