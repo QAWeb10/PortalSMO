@@ -137,8 +137,9 @@ const iconPaths = {
 function icon(name,size=17){return '<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+(iconPaths[name]||'')+'</svg>'}
 const navItems=[['schedule','Rol','calendar'],['incidents','Incidencias','clipboard']];
 let state=loadState();
-let view='schedule', scheduleMode='day', daySelected=currentOperationalDay(), month=daySelected.slice(0,7), rolePersonId='', statusFilter='Todos', typeFilter='Todas', search='', onlyActive=false, selectedId=null;
+let view='schedule', scheduleMode='day', daySelected=currentOperationalDay(), month=daySelected.slice(0,7), rolePersonId='', onlyActive=false, selectedId=null;
 let toastTimer=null, menuOpen=false;
+let incidentFilters=Object.create(null), incidentSort=null, filterMenu=null;
 const nfmt=new Intl.NumberFormat('es-MX',{maximumFractionDigits:1});
 function hours(n){return nfmt.format(Number(n)||0)}
 function normalize(s){return String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().trim()}
@@ -488,19 +489,117 @@ function individualSchedule(){
   }
   return '<div class="individual-preview" style="display:grid;gap:16px">'+sheets.join('')+'</div>';
 }
+// Filtros por columna: se guardan únicamente durante la consulta, no en Supabase.
+const incidentColumns=[
+  {key:'folio',label:'Folio',value:i=>String(i.id),display:v=>'#'+v,numeric:true},
+  {key:'date',label:'Fecha',value:i=>i.date,display:v=>dateLabel(v,true)},
+  {key:'shift',label:'Turno / tramo',value:i=>standardShift(i)+' · '+i.start+'–'+i.end,display:v=>v},
+  {key:'reason',label:'Motivo',value:i=>i.reason||i.type||'',display:v=>v||'(Sin motivo)',search:i=>i.type},
+  {key:'status',label:'Estado',value:i=>i.status||'',display:v=>v||'(Sin estado)'},
+  {key:'assigned',label:'Asignado',value:i=>i.assigned||'',display:v=>v?personName(v):'(Sin asignar)'}
+];
+const incidentCollator=new Intl.Collator('es-MX',{numeric:true,sensitivity:'base'});
+const filterIcon='<svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18l-7 8v5l-4 2v-7z"/></svg>';
+const sortIcon='<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 19V5m-4 4 4-4 4 4M16 5v14m-4-4 4 4 4-4"/></svg>';
+function resetIncidentFilters(){incidentFilters=Object.create(null);incidentSort=null;closeIncidentFilter(false)}
+function compareIncidentValue(col,a,b){
+  if(col.numeric)return Number(a)-Number(b);
+  if(col.key==='date'||col.key==='shift')return incidentCollator.compare(a,b);
+  return incidentCollator.compare(col.display(a),col.display(b));
+}
 function filteredIncidents(){
-  let q=normalize(search);
-  return monthly().filter(i=>(statusFilter==='Todos'||i.status===statusFilter)&&(typeFilter==='Todas'||i.type===typeFilter)&&(!q||normalize([i.id,i.reason,i.type,personName(i.assigned),personName(i.absent),i.notes,i.date].join(' ')).includes(q))).sort((a,b)=>a.date.localeCompare(b.date)||a.start.localeCompare(b.start)||a.id-b.id)
+  const col=incidentColumns.find(c=>c.key===incidentSort?.key);
+  return monthly().filter(i=>incidentColumns.every(c=>!incidentFilters[c.key]||incidentFilters[c.key].has(c.value(i))))
+    .sort((a,b)=>(col?compareIncidentValue(col,col.value(a),col.value(b))*(incidentSort.dir==='desc'?-1:1):0)||a.date.localeCompare(b.date)||a.start.localeCompare(b.start)||a.id-b.id);
+}
+function incidentHeader(col){
+  const active=!!incidentFilters[col.key],sorted=incidentSort?.key===col.key;
+  return '<th scope="col" '+(sorted?'aria-sort="'+(incidentSort.dir==='asc'?'ascending':'descending')+'"':'')+'><button type="button" class="incident-filter-trigger'+(active?' is-filtered':'')+'" data-filter-column="'+col.key+'" aria-label="Filtrar '+esc(col.label)+'" title="Filtrar y ordenar '+esc(col.label)+'" aria-haspopup="dialog" aria-expanded="false">'+esc(col.label)+'<span class="incident-filter-glyph">'+(sorted?'<span class="incident-sort-arrow">'+(incidentSort.dir==='asc'?'↑':'↓')+'</span>':'')+(active?filterIcon:icon('down',12))+'</span></button></th>';
+}
+function closeIncidentFilter(restore=true){
+  if(!filterMenu)return;
+  const trigger=filterMenu.trigger;
+  filterMenu.el.remove();filterMenu=null;
+  trigger.setAttribute('aria-expanded','false');
+  if(restore&&trigger.isConnected)trigger.focus({preventScroll:true});
+}
+function positionIncidentFilter(){
+  if(!filterMenu)return;
+  const {trigger,el}=filterMenu,r=trigger.getBoundingClientRect(),edge=8;
+  if(r.bottom<0||r.top>innerHeight||r.right<0||r.left>innerWidth){closeIncidentFilter(false);return;}
+  el.style.left=Math.max(edge,Math.min(r.left,innerWidth-el.offsetWidth-edge))+'px';
+  const below=innerHeight-r.bottom-edge,above=r.top-edge;
+  const top=below>=el.offsetHeight||below>=above?r.bottom+4:r.top-el.offsetHeight-4;
+  el.style.top=Math.max(edge,Math.min(top,innerHeight-el.offsetHeight-edge))+'px';
+}
+function updateIncidentFilterList(){
+  if(!filterMenu)return;
+  const m=filterMenu,col=m.col,q=normalize(m.el.querySelector('[data-filter-search]').value);
+  m.visible=m.options.filter(v=>!q||normalize([col.display(v),v,...(m.searchTerms.get(v)||[])].join(' ')).includes(q));
+  const list=m.el.querySelector('.incident-filter-values');
+  list.innerHTML=m.visible.map(v=>'<label class="incident-filter-option"><input type="checkbox" data-filter-option="'+m.options.indexOf(v)+'" '+(m.selected.has(v)?'checked':'')+'><span>'+esc(col.display(v))+'</span></label>').join('')||'<div class="incident-filter-empty">Sin resultados</div>';
+  const all=m.el.querySelector('[data-filter-all]'),count=m.visible.filter(v=>m.selected.has(v)).length;
+  all.checked=m.visible.length>0&&count===m.visible.length;all.indeterminate=count>0&&count<m.visible.length;all.disabled=!m.visible.length;
+  m.el.querySelector('[data-filter-only]').hidden=!q||!m.visible.length;
+  m.el.querySelector('[data-filter-apply]').disabled=!m.selected.size;
+  m.el.querySelector('.incident-filter-count').textContent=m.selected.size+' de '+m.options.length+' seleccionados';
+  positionIncidentFilter();
+}
+function openIncidentFilter(trigger){
+  const key=trigger.dataset.filterColumn;
+  if(filterMenu?.trigger===trigger){closeIncidentFilter();return;}
+  closeIncidentFilter(false);
+  const col=incidentColumns.find(c=>c.key===key);if(!col)return;
+  const searchTerms=new Map(),values=new Set();
+  for(const i of monthly()){
+    const v=col.value(i);values.add(v);
+    if(col.search){if(!searchTerms.has(v))searchTerms.set(v,new Set());searchTerms.get(v).add(col.search(i)||'');}
+  }
+  const options=[...values].sort((a,b)=>compareIncidentValue(col,a,b));
+  if(incidentFilters[key])for(const v of incidentFilters[key])if(!values.has(v))options.push(v);
+  const el=document.createElement('div');
+  el.className='incident-filter-menu';el.setAttribute('role','dialog');el.setAttribute('aria-label','Filtrar '+col.label);
+  const sortAsc=col.key==='date'?'Más antiguo primero':col.numeric?'Menor a mayor':col.key==='shift'?'Turno ascendente':'Ordenar A–Z';
+  const sortDesc=col.key==='date'?'Más reciente primero':col.numeric?'Mayor a menor':col.key==='shift'?'Turno descendente':'Ordenar Z–A';
+  el.innerHTML='<div class="incident-filter-heading"><strong>'+esc(col.label)+'</strong><button type="button" data-filter-cancel aria-label="Cerrar filtro">×</button></div><div class="incident-filter-actions"><button type="button" data-filter-sort="asc">'+sortIcon+esc(sortAsc)+'</button><button type="button" data-filter-sort="desc">'+sortIcon+esc(sortDesc)+'</button><button type="button" data-filter-clear '+(!incidentFilters[key]&&incidentSort?.key!==key?'disabled':'')+'>'+filterIcon+'Quitar filtro de '+esc(col.label)+'</button></div><div class="incident-filter-search">'+icon('search',15)+'<input type="search" data-filter-search placeholder="'+(col.key==='reason'?'Buscar motivo o tipo':'Buscar valores')+'" aria-label="Buscar valores de '+esc(col.label)+'"></div><label class="incident-filter-option incident-filter-all"><input type="checkbox" data-filter-all><span>Seleccionar todo</span></label><button type="button" class="incident-filter-only" data-filter-only hidden>Seleccionar solo resultados</button><div class="incident-filter-values"></div><div class="incident-filter-bottom"><span class="incident-filter-count"></span><div><button type="button" class="btn small" data-filter-cancel>Cancelar</button><button type="button" class="btn btn-primary small" data-filter-apply>Aplicar</button></div></div>';
+  filterMenu={col,trigger,el,options,searchTerms,visible:[],selected:new Set(incidentFilters[key]||options)};
+  document.getElementById('protectedContent').append(el);trigger.setAttribute('aria-expanded','true');
+  el.addEventListener('input',e=>{if(e.target.matches('[data-filter-search]'))updateIncidentFilterList()});
+  el.addEventListener('change',e=>{
+    if(!filterMenu)return;
+    const m=filterMenu,t=e.target;
+    if(t.matches('[data-filter-all]')){for(const v of m.visible)t.checked?m.selected.add(v):m.selected.delete(v)}
+    else if(t.matches('[data-filter-option]')){const v=m.options[Number(t.dataset.filterOption)];t.checked?m.selected.add(v):m.selected.delete(v)}
+    else return;
+    const all=m.el.querySelector('[data-filter-all]'),n=m.visible.filter(v=>m.selected.has(v)).length;
+    all.checked=m.visible.length>0&&n===m.visible.length;all.indeterminate=n>0&&n<m.visible.length;
+    for(const box of m.el.querySelectorAll('[data-filter-option]'))box.checked=m.selected.has(m.options[Number(box.dataset.filterOption)]);
+    m.el.querySelector('[data-filter-apply]').disabled=!m.selected.size;
+    m.el.querySelector('.incident-filter-count').textContent=m.selected.size+' de '+m.options.length+' seleccionados';
+  });
+  el.addEventListener('click',e=>{
+    const t=e.target.closest('button');if(!t||!filterMenu)return;
+    const m=filterMenu,k=m.col.key;
+    if(t.hasAttribute('data-filter-cancel')){closeIncidentFilter();return}
+    if(t.hasAttribute('data-filter-only')){m.selected=new Set(m.visible);updateIncidentFilterList();return}
+    if(t.hasAttribute('data-filter-apply')){
+      if(!m.selected.size)return;
+      if(m.options.every(v=>m.selected.has(v)))delete incidentFilters[k];else incidentFilters[k]=new Set(m.selected);
+    }else if(t.hasAttribute('data-filter-clear')){
+      delete incidentFilters[k];if(incidentSort?.key===k)incidentSort=null;
+    }else if(t.hasAttribute('data-filter-sort'))incidentSort={key:k,dir:t.dataset.filterSort};
+    else return;
+    render();document.querySelector('[data-filter-column="'+k+'"]')?.focus({preventScroll:true});
+  });
+  updateIncidentFilterList();el.querySelector('[data-filter-search]').focus({preventScroll:true});
 }
 function incidents(){
-  let list=filteredIncidents();
-  let trs=list.map(i=>'<tr class="clickable" data-action="open-incident" data-id="'+i.id+'" tabindex="0"><td class="strong">#'+i.id+'</td><td>'+dateLabel(i.date,true)+'</td><td>'+shiftBadge(standardShift(i))+' <span class="strong">'+displayHours(i)+'</span></td><td class="td-incident"><strong>'+esc(i.reason||i.type)+'</strong>'+(i.absent?'<span class="muted">'+esc(personName(i.absent))+'</span>':'')+'</td><td>'+badge(i.status)+'</td><td>'+esc(i.assigned?personName(i.assigned):'—')+'</td><td class="row-chevron">'+icon('chevron',14)+'</td></tr>').join('');
-  const pend=monthly().filter(pending).length, prog=monthly().filter(x=>committed.includes(x.status)).length;
-  return pageHead('Incidencias','',monthControl()+button('Exportar','export-incidents','download','btn')+button('Nueva incidencia','new-incident','plus','btn btn-primary'))+
-    '<section class="card"><div class="toolbar"><label class="field-control grow">'+icon('search',16)+'<input id="incidentSearch" type="search" placeholder="Buscar folio, motivo o analista" value="'+esc(search)+'" aria-label="Buscar incidencias"></label><label class="field-control"><select id="statusFilter" aria-label="Filtrar estado">'+['Todos',...statusList].map(s=>'<option '+(s===statusFilter?'selected':'')+'>'+esc(s)+'</option>').join('')+'</select></label><label class="field-control"><select id="typeFilter" aria-label="Filtrar tipo">'+['Todas',...types].map(t=>'<option '+(t===typeFilter?'selected':'')+'>'+esc(t)+'</option>').join('')+'</select></label></div>'+
-    '<div class="table-wrap"><table class="data-table"><thead><tr><th>Folio</th><th>Fecha</th><th>Turno / tramo</th><th>Motivo</th><th>Estado</th><th>Asignado</th><th></th></tr></thead><tbody>'+trs+'</tbody></table></div>'+
-    (!list.length?'<div class="empty"><strong>Sin registros para estos filtros</strong>Selecciona otro mes o crea una incidencia.</div>':'')+
-    '<div class="card-foot">'+list.length+' registro'+(list.length===1?'':'s')+'</div></section>'
+  const list=filteredIncidents(),total=monthly().length,active=Object.keys(incidentFilters).length;
+  const trs=list.map(i=>'<tr class="clickable" data-action="open-incident" data-id="'+i.id+'" tabindex="0"><td class="strong">#'+i.id+'</td><td>'+dateLabel(i.date,true)+'</td><td>'+shiftBadge(standardShift(i))+' <span class="strong">'+displayHours(i)+'</span></td><td class="td-incident"><strong>'+esc(i.reason||i.type)+'</strong>'+(i.absent?'<span class="muted">'+esc(personName(i.absent))+'</span>':'')+'</td><td>'+badge(i.status)+'</td><td>'+esc(i.assigned?personName(i.assigned):'—')+'</td><td class="row-chevron">'+icon('chevron',14)+'</td></tr>').join('');
+  return pageHead('Incidencias','',monthControl()+(active||incidentSort?button('Limpiar filtros','clear-incident-filters','refresh','btn'):'')+button('Exportar','export-incidents','download','btn')+button('Nueva incidencia','new-incident','plus','btn btn-primary'))+
+    '<section class="card incident-table-card"><div class="table-wrap"><table class="data-table"><thead><tr>'+incidentColumns.map(incidentHeader).join('')+'<th></th></tr></thead><tbody>'+trs+'</tbody></table></div>'+
+    (!list.length?'<div class="empty"><strong>Sin registros para estos filtros</strong>'+(active?'Limpia o modifica los filtros de columna.':'Selecciona otro mes o crea una incidencia.')+'</div>':'')+
+    '<div class="card-foot incident-table-foot">'+list.length+' de '+total+' registros'+(active?' · '+active+' filtro'+(active===1?'':'s')+' activo'+(active===1?'':'s'):'')+'</div></section>';
 }
 function settingsContent(open=''){
   const details=(key,title,summary,content)=>'<details class="setting-group" '+(key===open?'open':'')+'><summary><strong>'+esc(title)+'</strong><span>'+esc(summary)+'</span>'+icon('down',16)+'</summary><div class="setting-content">'+content+'</div></details>';
@@ -522,6 +621,7 @@ function openSettings(open=''){
 }
 
 function render(){
+  closeIncidentFilter(false);
   navRender();
   $('#main').innerHTML=({schedule,incidents}[view]||schedule)();
   if(selectedId!==null && !$('#drawer').hidden)renderDrawer();
@@ -530,10 +630,10 @@ function navigate(v){
   if(v==='settings'){openSettings();return}
   if(v==='individual'){openIndividual();return}
   if(!navItems.some(n=>n[0]===v))v='schedule';
-  if(v!==view)month=daySelected.slice(0,7);
+  if(v!==view){const next=daySelected.slice(0,7);if(next!==month)resetIncidentFilters();month=next;}
   view=v;if(!$('#drawer').hidden)closeDrawer();render();window.scrollTo({top:0,behavior:'instant'})
 }
-function moveMonth(delta){month=addMonths(month,delta);if(view==='schedule')daySelected=dateWithRole(month);render()}
+function moveMonth(delta){if(view==='incidents')resetIncidentFilters();month=addMonths(month,delta);if(view==='schedule')daySelected=dateWithRole(month);render()}
 function toast(msg,error=false){const t=$('#toast');t.textContent=msg;t.className='show'+(error?' error':'');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.className='',3400)}
 function incident(id){return state.incidents.find(i=>i.id===Number(id))}
 function openDrawer(id){const i=incident(id);if(!i)return;selectedId=i.id;$('#drawer').hidden=false;$('#overlay').hidden=false;document.body.style.overflow='hidden';renderDrawer();$('#drawer').querySelector('button')?.focus()}
@@ -755,7 +855,7 @@ function finishQuickIncident(i,message){
     if(selectedId!==null)closeDrawer();
     view='schedule';daySelected=operationDate(i);month=daySelected.slice(0,7);
   }else{
-    month=i.date.slice(0,7);view='incidents';statusFilter='Todos';typeFilter='Todas';search='';
+    const next=operationDate(i).slice(0,7);if(next!==month)resetIncidentFilters();month=next;view='incidents';
   }
   render();toast(message)
 }
@@ -1088,6 +1188,8 @@ function applySplit(i,withAssignment){
 }
 // Interacciones y persistencia de la aplicación.
 document.addEventListener('click',event=>{
+  const filterTrigger=event.target.closest('[data-filter-column]');if(filterTrigger){openIncidentFilter(filterTrigger);return}
+  if(filterMenu&&!filterMenu.el.contains(event.target))closeIncidentFilter(false);
   const nav=event.target.closest('[data-nav]');if(nav){navigate(nav.dataset.nav);return}
   const target=event.target.closest('[data-action]');if(!target)return;
   const action=target.dataset.action,id=target.dataset.id;
@@ -1103,7 +1205,8 @@ document.addEventListener('click',event=>{
   if(action==='download-pdf'||action==='download-team'){exportRole(action==='download-team');return}
   if(action==='print-individual'){printIndividual();return}
   if(action==='go-schedule'){navigate('schedule');return}
-  if(action==='go-incidents'){statusFilter='Todos';typeFilter='Todas';search='';navigate('incidents');return}
+  if(action==='go-incidents'){resetIncidentFilters();navigate('incidents');return}
+  if(action==='clear-incident-filters'){resetIncidentFilters();render();return}
   if(action==='go-settings'){openSettings();return}
   if(action==='prev-month'||action==='next-month'){moveMonth(action==='prev-month'?-1:1);return}
   if(action==='new-incident'){newIncident(null,{date:target.dataset.date,shift:target.dataset.shift});return}
@@ -1143,7 +1246,7 @@ document.addEventListener('click',event=>{
 $('#overlay').addEventListener('click',closeDrawer);
 $('#modalOverlay').addEventListener('click',closeModal);
 document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'){if(!$('#modal').hidden)closeModal();else if(!$('#drawer').hidden)closeDrawer();}
+  if(e.key==='Escape'){if(filterMenu){e.preventDefault();closeIncidentFilter();return}if(!$('#modal').hidden)closeModal();else if(!$('#drawer').hidden)closeDrawer();}
   if(e.key==='Enter'&&e.target.matches('tr.clickable')){openDrawer(e.target.dataset.id)}
 });
 document.addEventListener('change',event=>{
@@ -1157,9 +1260,7 @@ document.addEventListener('change',event=>{
   else if(t.id==='roleStart'){if(/^\d{4}-\d{2}$/.test(t.value)){individualStart=t.value;individualMonth=t.value;refreshIndividual()}}
   
   else if(t.id==='dayInput'){if(t.value)selectDay(t.value)}
-  else if(t.id==='monthInput'){if(t.value){month=t.value;if(view==='schedule')daySelected=dateWithRole(month);render()}}
-  else if(t.id==='statusFilter'){statusFilter=t.value;render()}
-  else if(t.id==='typeFilter'){typeFilter=t.value;render()}
+  else if(t.id==='monthInput'){if(t.value){if(view==='incidents'&&t.value!==month)resetIncidentFilters();month=t.value;if(view==='schedule')daySelected=dateWithRole(month);render()}}
   else if(t.id==='onlyActive'){onlyActive=t.checked;render()}
   else if(t.id==='incDate'||t.id==='incShift'){changeQuickRole(true)}
   else if(t.id==='incBlock'){incidentChoice=null;$('#incStatus').value='Pendiente';changeQuickBlock()}
@@ -1169,12 +1270,8 @@ document.addEventListener('change',event=>{
   else if(['incStart','incEnd'].includes(t.id)){incidentChoice=null;$('#incStatus').value='Pendiente';updateIncidentSuggestions()}
 
 });
-document.addEventListener('input',event=>{
-  if(event.target.id==='incidentSearch'){
-    search=event.target.value;const pos=event.target.selectionStart;render();
-    const q=$('#incidentSearch');q?.focus();try{q?.setSelectionRange(pos,pos)}catch{}
-  }
-});
+window.addEventListener('resize',()=>positionIncidentFilter());
+document.addEventListener('scroll',e=>{if(filterMenu&&!filterMenu.el.contains(e.target))positionIncidentFilter()},true);
 document.addEventListener('submit',event=>{
   const form=event.target;
   if(!['settingsForm','incidentForm','shiftForm','personForm'].includes(form.id))return;

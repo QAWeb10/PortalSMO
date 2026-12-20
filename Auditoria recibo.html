@@ -4499,6 +4499,16 @@ th,td{
         </div>
 
         <div class="field">
+          <label for="clasificacionRecibo">Clasificación de recibo</label>
+          <select id="clasificacionRecibo" required autocomplete="off">
+            <option value="">Seleccionar clasificación</option>
+            <option value="DM">Dispositivo médico (DM)</option>
+            <option value="MAQUILADOR">Maquilador</option>
+            <option value="PLANTA">Planta</option>
+          </select>
+        </div>
+
+        <div class="field">
 
           <label for="nombre">
             Auditor
@@ -5217,7 +5227,7 @@ function prepararAuditoriaParaBorrador(items){
 function borradorTieneContenido(estado){
   if(!estado || !estado.auditoriaId) return false;
   const items=Array.isArray(estado.auditoriaActual)?estado.auditoriaActual:[];
-  const campos=["cortina","sto","origen","turno","cuadrilla","coordinador","observaciones"];
+  const campos=["cortina","sto","origen","clasificacionRecibo","turno","cuadrilla","coordinador","observaciones"];
   const tieneDatos=campos.some(k=>String(estado[k]??"").trim()!=="");
   const tieneExcel=!!String(estado.excelArchivoNombre||estado.excelStoragePath||estado.excelLocalId||"").trim();
   const tieneItems=items.length>0;
@@ -5381,7 +5391,7 @@ function sincronizarFotoFinalLocal(){
     propietario:window.qaBorradorPropietario||usuarioQA?.nombre||"",
     tipoAuditoria:obtenerTipoAuditoria(),tipoRecibo:obtenerTipoRecibo(),
     cortina:document.getElementById("cortina")?.value||"",sto:document.getElementById("sto")?.value||"",
-    qualityOrigin:qualityOriginActual(),tamanoLote:Number(document.getElementById("tamanoLote")?.value||0),origen:document.getElementById("origen")?.value||"",turno:document.getElementById("turno")?.value||"",
+    qualityOrigin:qualityOriginActual(),clasificacionRecibo:clasificacionReciboActual(),tamanoLote:Number(document.getElementById("tamanoLote")?.value||0),origen:document.getElementById("origen")?.value||"",turno:document.getElementById("turno")?.value||"",
     cuadrilla:document.getElementById("cuadrilla")?.value||"",coordinador:document.getElementById("coordinador")?.value||"",
     observaciones:document.getElementById("observaciones")?.value||"",muestraCalculada,codigoLetraMuestra,
     resultadoAuditoria:obtenerEstadoResultadoDinamico(),
@@ -5785,7 +5795,7 @@ function guardarRespaldoEmergencia(){
       tipoRecibo:obtenerTipoRecibo(),
       cortina:document.getElementById("cortina")?.value||"",
       sto:document.getElementById("sto")?.value||"",
-      qualityOrigin:qualityOriginActual(),tamanoLote:Number(document.getElementById("tamanoLote")?.value||0),origen:document.getElementById("origen")?.value||"",
+      qualityOrigin:qualityOriginActual(),clasificacionRecibo:clasificacionReciboActual(),tamanoLote:Number(document.getElementById("tamanoLote")?.value||0),origen:document.getElementById("origen")?.value||"",
       turno:document.getElementById("turno")?.value||"",
       cuadrilla:document.getElementById("cuadrilla")?.value||"",
       coordinador:document.getElementById("coordinador")?.value||"",
@@ -5853,7 +5863,7 @@ async function guardarBorradorLocal(){
       tipoRecibo:obtenerTipoRecibo(),
       cortina:document.getElementById("cortina")?.value||"",
       sto:document.getElementById("sto")?.value||"",
-      qualityOrigin:qualityOriginActual(),tamanoLote:Number(document.getElementById("tamanoLote")?.value||0),origen:document.getElementById("origen")?.value||"",
+      qualityOrigin:qualityOriginActual(),clasificacionRecibo:clasificacionReciboActual(),tamanoLote:Number(document.getElementById("tamanoLote")?.value||0),origen:document.getElementById("origen")?.value||"",
       turno:document.getElementById("turno")?.value||"",
       cuadrilla:document.getElementById("cuadrilla")?.value||"",
       coordinador:document.getElementById("coordinador")?.value||"",
@@ -6031,7 +6041,7 @@ function fusionarEstadosAuditoria(localEstado, remotoEstado, remotoActualizado="
   const items=[];
   for(let i=0;i<max;i++)items.push(fusionarItemLpn(localItems[i],remotoItems[i],lf,rf));
   const out={...remoto,...local};
-  ["qualityOrigin","tamanoLote","cortina","sto","origen","turno","cuadrilla","coordinador","observaciones","excelStoragePath","excelArchivoNombre","excelLocalId","tipoAuditoria","tipoRecibo","muestraCalculada","codigoLetraMuestra","resultadoAuditoria","origenCatalogoVersion"].forEach(k=>{
+  ["qualityOrigin","clasificacionRecibo","tamanoLote","cortina","sto","origen","turno","cuadrilla","coordinador","observaciones","excelStoragePath","excelArchivoNombre","excelLocalId","tipoAuditoria","tipoRecibo","muestraCalculada","codigoLetraMuestra","resultadoAuditoria","origenCatalogoVersion"].forEach(k=>{
     if(String(local[k]??"").trim()!=="")out[k]=local[k];
     else if(String(remoto[k]??"").trim()!=="")out[k]=remoto[k];
   });
@@ -6304,6 +6314,7 @@ async function restaurarEstadoBorrador(estado){
   if(origenEl)origenEl.value=origenCatalogo.includes(origenGuardado)?origenGuardado:"";
 
   document.getElementById("qualityOrigin").value=estado.qualityOrigin||"";
+  document.getElementById("clasificacionRecibo").value=estado.clasificacionRecibo||"";
   document.getElementById("tamanoLote").value=estado.tamanoLote||"";
   actualizarQualityOrigin(false);
   muestraCalculada=Number(estado.muestraCalculada||0);
@@ -7007,6 +7018,14 @@ function obtenerMuestraNivelII(lote){
 
 function qualityZone(origen){
   return ["China (FHC)","Bangkok","Brasil"].includes(origen)?"RED":["India","USA","Alemania","Hungría"].includes(origen)?"AMBER":"";
+}
+function clasificacionReciboActual(){
+  const v=document.getElementById("clasificacionRecibo")?.value||"";
+  return ["DM","MAQUILADOR","PLANTA"].includes(v)?v:"";
+}
+function clasificacionReciboRegistro(codigos){
+  const tipos=[...new Set((codigos||[]).map(c=>c?.clasificacion_recibo).filter(v=>["DM","MAQUILADOR","PLANTA"].includes(v)))];
+  return tipos.length===1?({DM:"Dispositivo médico (DM)",MAQUILADOR:"Maquilador",PLANTA:"Planta"})[tipos[0]]:"No registrada";
 }
 function qualityOriginActual(){return document.getElementById("qualityOrigin")?.value||"";}
 function actualizarQualityOrigin(recalcular=true){
@@ -10129,6 +10148,7 @@ function validarTiempoReal(){
   const faltantes=[];
   const origenQA=qualityOriginActual(), loteQA=Number(document.getElementById("tamanoLote").value), zonaQA=qualityZone(origenQA);
   if(!origenQA)faltantes.push("origen del producto / Quality Zone");
+  if(!clasificacionReciboActual())faltantes.push("clasificación de recibo (DM, maquilador o planta)");
   const planQA=zonaQA?{muestra:loteQA,letra:"100%"}:obtenerMuestraNivelII(loteQA);
   if(!Number.isInteger(loteQA)||loteQA<1||!planQA||muestraCalculada!==planQA.muestra||codigoLetraMuestra!==planQA.letra)faltantes.push("recalcular la muestra según el origen y tamaño del lote");
   const campo=(id,nombre)=>{
@@ -10885,6 +10905,7 @@ function construirDatosAuditoria(
 
           ...copia,
           quality_origin:qualityOriginActual(),
+          clasificacion_recibo:clasificacionReciboActual(),
           quality_zone:qualityZone(qualityOriginActual()),
           tamano_lote:Number(document.getElementById("tamanoLote")?.value||0),
           codigo_muestreo:codigoLetraMuestra||"",
@@ -12256,7 +12277,7 @@ Les comparto el resultado de auditoría definido para la STO \${master}. Código
 
 Resultado de la muestra: \${totalAprobadas} tarimas aprobadas y \${totalRechazadas} tarimas rechazadas por presentar hallazgos. Para el código de muestra \${codigoMuestra||"no identificado"}, el criterio operativo configurado es aceptar hasta \${aceptaHasta} tarima(s) con hallazgo y rechazar a partir de \${rechazaDesde}. \${dictamenMuestreo} (\${totalRechazadas} tarima(s) con hallazgo).
 
-Quality Zone: \${primera.quality_zone||"NO CLASIFICADO / NO REGISTRADO"}\nOrigen del producto: \${primera.quality_origin||"NO REGISTRADO"}\nMuestreo: \${primera.quality_zone?"100%":"Nivel II / histórico"}
+Quality Zone: \${primera.quality_zone||"NO CLASIFICADO / NO REGISTRADO"}\nOrigen del producto: \${primera.quality_origin||"NO REGISTRADO"}\nClasificación de recibo: \${clasificacionReciboRegistro(codigos)}\nMuestreo: \${primera.quality_zone?"100%":"Nivel II / histórico"}
 
 DESVIACIONES:
 \${desviaciones||"No hay hallazgos registrados."}
@@ -12373,6 +12394,7 @@ async function generarPDFRegistro(r){
     y=bloque("DATOS DE AUDITORÍA",y);
     campo(10,y,45,"Folio",r.folio);campo(58,y,45,"Auditor",r.nombre);campo(106,y,45,"Fecha",fecha);campo(154,y,46,"Turno",r.turno);y+=14;
     campo(10,y,45,"Cuadrilla",r.cuadrilla);campo(58,y,45,"STO",r.sto);campo(106,y,45,"Origen",r.origen);campo(154,y,46,"Tipo recibo",tipoRecibo);y+=14;
+    campo(10,y,190,"Clasificación de recibo",clasificacionReciboRegistro(codigos));y+=14;
     const qaOrigen=codigos[0]?.quality_origin;
     const qaZona=codigos[0]?.quality_zone;
     if(qaOrigen){
@@ -12455,7 +12477,7 @@ function limpiarFormulario(){
   excelStoragePath="";
   excelCargado=false;
 
-  ["cortina","sto","origen","turno","cuadrilla","coordinador","observaciones"].forEach(id=>{
+  ["cortina","sto","origen","clasificacionRecibo","turno","cuadrilla","coordinador","observaciones"].forEach(id=>{
     const el=document.getElementById(id);if(el)el.value="";
   });
   document.getElementById("qualityOrigin").value="";actualizarQualityOrigin(false);
@@ -12663,7 +12685,7 @@ setInterval(() => {
 
     cambiarTipoAuditoria();
 
-    ["cortina","sto","origen","turno","cuadrilla","coordinador","observaciones"].forEach(id=>{
+    ["cortina","sto","origen","clasificacionRecibo","turno","cuadrilla","coordinador","observaciones"].forEach(id=>{
       const el=document.getElementById(id);
       if(el){
         el.addEventListener("input",()=>guardarBorrador());

@@ -30,3 +30,39 @@ html,body{font-family:Inter,"Segoe UI",Arial,sans-serif;background:var(--bg);col
 #syncStatus[data-state=error]{color:#b42318}#syncStatus[data-state=error]:before{background:#b42318}#syncStatus[data-state=busy]:before{background:#ad650e}
 @media(max-width:760px){.compact-topbar{gap:8px;padding:10px 12px}.compact-topbar nav{order:3;flex-basis:100%;justify-content:flex-start}.compact-brand strong{font-size:13px}.smo-titles small{font-size:8px}.compact-top-actions{margin-left:auto}#app.compact-app #main{padding:16px 12px}.smo-footer{padding:12px}.smo-page-title h1{font-size:20px}}
 @media print{.smo-footer,.smo-page-title{display:none!important}}
+
+/* Filtros de la tabla de incidencias, con la misma paleta del portal SMO. */
+.incident-table-card .data-table th{padding:5px 10px;background:#f2f6fb}
+.incident-filter-trigger{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;border:1px solid transparent;border-radius:6px;padding:6px 7px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;white-space:nowrap}
+.incident-filter-trigger:hover,.incident-filter-trigger[aria-expanded=true]{background:#e4edf8;border-color:#cfdeef;color:var(--ink)}
+.incident-filter-trigger.is-filtered{color:var(--blue-dark);background:#e1effd;border-color:#b5d4f3}
+.incident-filter-glyph{display:inline-flex;align-items:center;justify-content:center;gap:3px;color:var(--blue-dark);flex-shrink:0}
+.incident-sort-arrow{font-size:13px;line-height:1}
+.incident-filter-menu{position:fixed;z-index:35;width:300px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:auto;background:#fff;border:1px solid #cfdaea;border-radius:12px;box-shadow:0 12px 32px #122e5530;color:var(--ink);font-size:12px;padding:11px;box-sizing:border-box}
+.incident-filter-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:0 3px 7px}
+.incident-filter-heading strong{font-size:13px}
+.incident-filter-heading button{border:0;background:transparent;font-size:20px;color:var(--muted);width:25px;height:25px;border-radius:6px;cursor:pointer;line-height:1}
+.incident-filter-heading button:hover{background:#edf3fa}
+.incident-filter-actions{display:grid;gap:2px;padding-bottom:8px;margin-bottom:9px;border-bottom:1px solid var(--line)}
+.incident-filter-actions button,.incident-filter-only{display:flex;align-items:center;gap:8px;text-align:left;width:100%;padding:7px 6px;border:0;border-radius:6px;background:transparent;color:var(--ink);font:inherit;cursor:pointer}
+.incident-filter-actions button:hover:not(:disabled),.incident-filter-only:hover{background:#eef4fa}
+.incident-filter-actions button:disabled{color:#9ba7b6;cursor:default}
+.incident-filter-search{display:flex;align-items:center;gap:7px;border:1px solid #d6e0eb;border-radius:8px;padding:0 8px;color:var(--muted)}
+.incident-filter-search:focus-within{border-color:var(--blue);box-shadow:0 0 0 2px #0878d11a}
+.incident-filter-search input{border:0;background:transparent;width:100%;min-width:0;outline:none;padding:8px 0;font:inherit;color:var(--ink)}
+.incident-filter-search input:focus{outline:none;box-shadow:none}
+.incident-filter-option{display:flex;align-items:flex-start;gap:8px;line-height:1.4;cursor:pointer;padding:6px 5px;border-radius:6px}
+.incident-filter-option:hover{background:#f1f6fc}
+.incident-filter-option span{overflow-wrap:anywhere;min-width:0}
+.incident-filter-option input[type=checkbox]{width:14px;height:14px;margin:1px 0 0;flex:0 0 14px;accent-color:var(--blue)}
+.incident-filter-all{font-weight:650;margin-top:6px;border-bottom:1px solid #e9eff6;border-radius:0}
+.incident-filter-only{color:var(--blue-dark);font-weight:600}
+.incident-filter-values{max-height:175px;overflow-y:auto;padding:3px 0}
+.incident-filter-empty{padding:10px 5px;color:var(--muted)}
+.incident-filter-bottom{border-top:1px solid var(--line);padding-top:9px;display:grid;gap:8px}
+.incident-filter-count{color:var(--muted);font-size:11px}
+.incident-filter-bottom>div{display:flex;justify-content:flex-end;gap:8px}
+.incident-filter-bottom .btn{padding:7px 12px;font-size:12px}
+.incident-filter-bottom .btn:disabled{opacity:.5;cursor:default}
+.incident-table-foot{font-size:11px;color:var(--muted);padding:10px 16px;border-top:1px solid var(--line)}
+@media print{.incident-filter-menu{display:none!important}}
