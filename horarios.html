@@ -530,7 +530,7 @@ input[type=month]{color:#314660;min-width:132px}
 .role-toolbar-left{flex-wrap:wrap}.role-toolbar .control select{max-width:230px}.role-toolbar .date-nav{flex-wrap:wrap}</style>
 <script src="portal-auth.js?v=20261218-horarios"></script>
 <style>#protectedContent[hidden]{display:none!important}#syncStatus{font-size:12px}</style>
-<link rel="stylesheet" href="horarios-smo.css?v=20261220-filtros">
+<link rel="stylesheet" href="horarios-smo.css?v=20261220-avisos">
 </head>
 <body>
 <div id="authStatus" role="status" style="padding:24px;text-align:center">Validando acceso administrativo… <a href="index.html">Volver al portal</a></div>
@@ -551,10 +551,26 @@ input[type=month]{color:#314660;min-width:132px}
 <div id="drawer" class="drawer" role="dialog" aria-modal="true" aria-label="Detalle de incidencia" hidden></div>
 <div id="modalOverlay" class="modal-overlay" hidden></div>
 <div id="modal" class="modal" role="dialog" aria-modal="true" aria-label="Formulario" hidden></div>
+<dialog id="smoNotice" class="smo-notice" aria-labelledby="smoNoticeTitle" aria-describedby="smoNoticeMessage">
+  <form id="smoNoticeForm" method="dialog">
+    <div class="smo-notice-heading">
+      <span id="smoNoticeIcon" class="smo-notice-icon" aria-hidden="true"></span>
+      <div><h2 id="smoNoticeTitle"></h2><p id="smoNoticeMessage"></p></div>
+    </div>
+    <div id="smoNoticeField" class="field smo-notice-field" hidden>
+      <label for="smoNoticeYear">Año del rol</label>
+      <input id="smoNoticeYear" type="number" min="2000" max="2100" step="1" inputmode="numeric" disabled>
+    </div>
+    <div class="smo-notice-actions">
+      <button id="smoNoticeCancel" type="button" class="btn" autofocus>Cancelar</button>
+      <button id="smoNoticeAccept" type="submit" class="btn btn-primary">Continuar</button>
+    </div>
+  </form>
+</dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <input type="file" id="excelFile" accept=".xlsx" hidden>
 <input type="file" id="backupFile" accept=".json,application/json" hidden>
 </div>
-<script src="horarios-init.js?v=20261220-filtros"></script>
+<script src="horarios-init.js?v=20261220-avisos"></script>
 </body>
 </html>

@@ -635,6 +635,41 @@ function navigate(v){
 }
 function moveMonth(delta){if(view==='incidents')resetIncidentFilters();month=addMonths(month,delta);if(view==='schedule')daySelected=dateWithRole(month);render()}
 function toast(msg,error=false){const t=$('#toast');t.textContent=msg;t.className='show'+(error?' error':'');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.className='',3400)}
+// Confirmaciones del portal: nunca se usan alertas/confirmaciones genéricas del navegador.
+function requestNotice({title,message,action='Continuar',danger=false,year=null}){
+  const dialog=$('#smoNotice'),form=$('#smoNoticeForm'),input=$('#smoNoticeYear');
+  const isYear=year!==null;
+  if(dialog.open)return Promise.resolve(isYear?null:false);
+  closeIncidentFilter(false);
+  $('#smoNoticeTitle').textContent=title;
+  $('#smoNoticeMessage').textContent=message;
+  dialog.dataset.tone=danger?'danger':'normal';
+  $('#smoNoticeIcon').innerHTML=icon(danger?'trash':isYear?'calendar':'alert',22);
+  $('#smoNoticeField').hidden=!isYear;
+  input.disabled=!isYear;input.required=isYear;input.value=isYear?String(year):'';
+  const accept=$('#smoNoticeAccept');
+  accept.textContent=action;accept.className='btn '+(danger?'smo-notice-destructive':'btn-primary');
+  dialog.returnValue='';
+  return new Promise(resolve=>{
+    const cancelButton=$('#smoNoticeCancel');
+    const onSubmit=e=>{e.preventDefault();if(isYear&&!input.reportValidity())return;dialog.close('accept')};
+    const onCancel=e=>{e.preventDefault();dialog.close('cancel')};
+    const onCancelClick=()=>dialog.close('cancel');
+    const onClose=()=>{
+      form.removeEventListener('submit',onSubmit);
+      dialog.removeEventListener('cancel',onCancel);
+      cancelButton.removeEventListener('click',onCancelClick);
+      const accepted=dialog.returnValue==='accept';
+      resolve(isYear?(accepted?input.value:null):accepted);
+    };
+    form.addEventListener('submit',onSubmit);
+    dialog.addEventListener('cancel',onCancel);
+    cancelButton.addEventListener('click',onCancelClick);
+    dialog.addEventListener('close',onClose,{once:true});
+    dialog.showModal();
+    if(isYear){input.focus();input.select()}else cancelButton.focus();
+  });
+}
 function incident(id){return state.incidents.find(i=>i.id===Number(id))}
 function openDrawer(id){const i=incident(id);if(!i)return;selectedId=i.id;$('#drawer').hidden=false;$('#overlay').hidden=false;document.body.style.overflow='hidden';renderDrawer();$('#drawer').querySelector('button')?.focus()}
 function closeDrawer(){selectedId=null;$('#drawer').hidden=true;$('#overlay').hidden=true;if($('#modal').hidden)document.body.style.overflow=''}
@@ -809,7 +844,7 @@ function selectQuickPair(){
 function clearQuickChoice(){
   incidentChoice=null;$('#incStatus').value='Pendiente';updateIncidentSuggestions()
 }
-function submitQuickIncident(){
+async function submitQuickIncident(){
   const old=incidentOriginal,i={...draftIncident(),updated:new Date().toISOString()};
   if(!interval(i)||!i.reason){toast('Verifica fecha, horas y motivo.',true);return}
   const baseDate=$('#incDate').value,baseShift=$('#incShift').value,range=interval(i),target=shiftRange(baseShift,baseDate);
@@ -824,7 +859,7 @@ function submitQuickIncident(){
     if(i.status!=='Programado'){toast('La cobertura en dos tramos se guarda como programada.',true);return}
     const sp=suggestSplit({...i,status:'Pendiente'});
     if(!sp||sp.one.person.id!==choice.one||sp.two.person.id!==choice.two){toast('La pareja ya no cumple las reglas. Revisa las sugerencias.',true);updateIncidentSuggestions();return}
-    if(old&&!['Pendiente','Rechazado'].includes(old.status)&&!confirm('¿Sustituir la cobertura anterior por dos tramos?'))return;
+    if(old&&!['Pendiente','Rechazado'].includes(old.status)&&!await requestNotice({title:'Sustituir cobertura',message:'La cobertura anterior se sustituirá por dos tramos programados.',action:'Sustituir cobertura'}))return;
     const parent={...i,status:'Dividido',assigned:''};
     if(!old)state.nextId++;
     const build=(part,c)=>({...part,id:state.nextId++,parentId:parent.id,assigned:c.person.id,status:'Programado',type:i.type,reason:i.reason,notes:i.notes,source:'División de folio '+parent.id,updated:i.updated});
@@ -841,7 +876,7 @@ function submitQuickIncident(){
       if(!a?.ok){
         const same=old&&old.assigned===i.assigned&&old.date===i.date&&old.start===i.start&&old.end===i.end&&committed.includes(old.status)&&choice.kind==='existing';
         if(!same){toast((a?.reason||'Sin rol validado')+'. No se puede programar.',true);return}
-        if(!confirm('La cobertura histórica no cumple la regla actual. ¿Conservarla?'))return
+        if(!await requestNotice({title:'Conservar cobertura histórica',message:'Esta cobertura no cumple la regla actual. ¿Deseas conservar la asignación histórica?',action:'Conservar cobertura'}))return
       }
     }
   }else if(committed.includes(i.status)){toast('Selecciona una sugerencia para programar.',true);return}
@@ -1126,7 +1161,7 @@ async function parseExcel(file){
   for(const [address,val] of map){if(/^[A-Z]+1$/.test(address)&&months.includes(normalize(val)))headers.push({col:colIndex(address),m:months.indexOf(normalize(val))+1})}
   headers.sort((a,b)=>a.col-b.col);
   let yearMatch=[...file.name.matchAll(/20\d{2}/g)].at(-1),baseYear=yearMatch?+yearMatch[0]:null;
-  if(!baseYear){const answer=prompt('¿De qué año es el nuevo rol?',month.slice(0,4));if(answer===null)throw Error('Importación cancelada.');baseYear=Number(answer)}
+  if(!baseYear){const answer=await requestNotice({title:'Año del nuevo rol',message:'El nombre del archivo no incluye el año. Indica a qué año corresponde el rol que vas a importar.',action:'Continuar',year:month.slice(0,4)});if(answer===null)throw Error('Importación cancelada.');baseYear=Number(answer)}
   if(!Number.isInteger(baseYear)||baseYear<2000||baseYear>2100)throw Error('El año del rol no es válido.');
   let firstYear=baseYear;
   if(headers[0]?.m===12&&headers.some(h=>h.m===1))firstYear=baseYear-1;
@@ -1176,10 +1211,10 @@ function exportIncidents(){
   download('Incidencias_'+month+'.csv',csv(rows),'text/csv;charset=utf-8');toast('Exportación de incidencias lista.')
 }
 function exportBackup(){download('Respaldo_turnos_'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify({version:1,created:new Date().toISOString(),data:state},null,2),'application/json');toast('Respaldo descargado.')}
-function applySplit(i,withAssignment){
+async function applySplit(i,withAssignment){
   const sp=suggestSplit(i);if(!sp){toast('No es posible dividir este registro.',true);return}
   if(withAssignment&&(!sp.one||!sp.two)){toast('Ya no hay una pareja disponible.',true);return}
-  if(!confirm(withAssignment?'Se crearán dos tramos programados y el folio original quedará dividido. ¿Continuar?':'Se conservará el folio original como dividido y se crearán dos tramos pendientes. ¿Continuar?'))return;
+  if(!await requestNotice({title:'Dividir incidencia #'+i.id,message:withAssignment?'Se crearán dos tramos programados y el folio original quedará dividido.':'Se conservará el folio original como dividido y se crearán dos tramos pendientes.',action:withAssignment?'Dividir y programar':'Dividir incidencia'}))return;
   const original=i.id;
   const build=(part,c)=>({...part,id:state.nextId++,parentId:original,assigned:withAssignment?c.person.id:'',status:withAssignment?'Programado':'Pendiente',source:'División de folio '+original,notes:i.notes||'',updated:new Date().toISOString()});
   const a=build(sp.first,sp.one),b=build(sp.second,sp.two);
@@ -1187,7 +1222,7 @@ function applySplit(i,withAssignment){
   state.incidents.push(a,b);persist();selectedId=a.id;render();toast('Tramos #'+a.id+' y #'+b.id+' creados.')
 }
 // Interacciones y persistencia de la aplicación.
-document.addEventListener('click',event=>{
+document.addEventListener('click',async event=>{
   const filterTrigger=event.target.closest('[data-filter-column]');if(filterTrigger){openIncidentFilter(filterTrigger);return}
   if(filterMenu&&!filterMenu.el.contains(event.target))closeIncidentFilter(false);
   const nav=event.target.closest('[data-nav]');if(nav){navigate(nav.dataset.nav);return}
@@ -1230,14 +1265,14 @@ document.addEventListener('click',event=>{
     const i=incident(id),p=person(target.dataset.person);if(!i||!p)return;
     if(['Cancelado','Dividido','Realizado','No se trabaja'].includes(i.status)||closedOverlap(i)){toast('Este registro ya no admite cobertura.',true);return}
     const assessment=evaluate(p,i);if(!assessment.ok){toast(assessment.reason,true);renderDrawer();return}
-    if(i.assigned&&i.assigned!==p.id&&!confirm('¿Sustituir la asignación de '+personName(i.assigned)+' por '+p.name+'?'))return;
+    if(i.assigned&&i.assigned!==p.id&&!await requestNotice({title:'Cambiar analista asignado',message:'La asignación de '+personName(i.assigned)+' será sustituida por '+p.name+'.',action:'Cambiar asignación'}))return;
     i.assigned=p.id;i.status='Programado';i.updated=new Date().toISOString();persist();render();toast(p.name+' quedó programado.');return
   }
   if(action==='delete-incident'){
-    const i=incident(id);if(!i||!confirm('¿Eliminar definitivamente la incidencia #'+i.id+'? También se liberará su tiempo extra reservado.'))return;
+    const i=incident(id);if(!i||!await requestNotice({title:'Eliminar incidencia #'+i.id,message:'Se eliminará definitivamente el registro y se liberará el tiempo extra reservado. Esta acción no se puede deshacer.',action:'Eliminar incidencia',danger:true}))return;
     state.incidents=state.incidents.filter(x=>x.id!==i.id);persist();closeDrawer();render();toast('Registro eliminado.');return
   }
-  if(action==='split-incident'||action==='split-assign'){const i=incident(id);if(i)applySplit(i,action==='split-assign');return}
+  if(action==='split-incident'||action==='split-assign'){const i=incident(id);if(i)await applySplit(i,action==='split-assign');return}
   if(action==='export-incidents'){exportIncidents();return}
   if(action==='export-backup'){exportBackup();return}
   if(action==='import-excel'){$('#excelFile').click();return}
@@ -1246,6 +1281,7 @@ document.addEventListener('click',event=>{
 $('#overlay').addEventListener('click',closeDrawer);
 $('#modalOverlay').addEventListener('click',closeModal);
 document.addEventListener('keydown',e=>{
+  if($('#smoNotice').open)return;
   if(e.key==='Escape'){if(filterMenu){e.preventDefault();closeIncidentFilter();return}if(!$('#modal').hidden)closeModal();else if(!$('#drawer').hidden)closeDrawer();}
   if(e.key==='Enter'&&e.target.matches('tr.clickable')){openDrawer(e.target.dataset.id)}
 });
@@ -1272,7 +1308,7 @@ document.addEventListener('change',event=>{
 });
 window.addEventListener('resize',()=>positionIncidentFilter());
 document.addEventListener('scroll',e=>{if(filterMenu&&!filterMenu.el.contains(e.target))positionIncidentFilter()},true);
-document.addEventListener('submit',event=>{
+document.addEventListener('submit',async event=>{
   const form=event.target;
   if(!['settingsForm','incidentForm','shiftForm','personForm'].includes(form.id))return;
   event.preventDefault();
@@ -1290,7 +1326,7 @@ document.addEventListener('submit',event=>{
     state.overrides??={};state.overrides[date]??={};
     state.overrides[date][id]=code;persist();closeModal();render();toast('Horario ajustado.');return
   }
-  if(form.id==='incidentForm'){submitQuickIncident();return}
+  if(form.id==='incidentForm'){await submitQuickIncident();return}
 });
 $('#excelFile').addEventListener('change',async event=>{
   const file=event.target.files?.[0];if(!file)return;
@@ -1298,7 +1334,7 @@ $('#excelFile').addEventListener('change',async event=>{
     toast('Leyendo el rol de Excel…');
     const imported=await parseExcel(file);
     const overrideCount=Object.values(state.overrides||{}).reduce((s,x)=>s+Object.keys(x).length,0);
-    if(!confirm('Se cargará '+imported.source.sheet+' del '+dateLabel(imported.source.first,true)+' al '+dateLabel(imported.source.last,true)+'. Se conservarán las incidencias'+(overrideCount?' y se restablecerán '+overrideCount+' ajustes manuales del rol':'')+'. ¿Continuar?'))return;
+    if(!await requestNotice({title:'Importar rol de Excel',message:'Se cargará '+imported.source.sheet+' del '+dateLabel(imported.source.first,true)+' al '+dateLabel(imported.source.last,true)+'. Se conservarán las incidencias'+(overrideCount?' y se restablecerán '+overrideCount+' ajustes manuales del rol':'')+'.',action:'Importar rol'}))return;
     for(const [d,original] of Object.entries(INITIAL.calendar)){if(d<CHANGE_DATE&&!imported.calendar[d])imported.calendar[d]=historicalForStaff(original,imported.staff)}
     imported.source.first=Object.keys(imported.calendar).sort()[0];imported.source.historic=INITIAL.source.historic;
     state.staff=imported.staff;state.calendar=imported.calendar;state.source=imported.source;state.overrides={};state.schemaVersion=4;applyClosures(state);persist();daySelected=currentOperationalDay();month=daySelected.slice(0,7);scheduleMode='day';closeModal();navigate('schedule');toast('Rol actualizado. Las sugerencias ya usan el nuevo archivo.')
@@ -1311,7 +1347,7 @@ $('#backupFile').addEventListener('change',async event=>{
     if(file.size>20_000_000)throw Error('El respaldo es demasiado grande.');
     const parsed=JSON.parse(await file.text()),data=parsed.data||parsed;
     if(!validState(data)||!Number.isFinite(+data.settings.rest))throw Error('Este JSON no es un respaldo válido del sistema.');
-    if(!confirm('¿Restaurar el respaldo y sustituir los datos locales actuales?'))return;
+    if(!await requestNotice({title:'Restaurar respaldo',message:'El respaldo sustituirá los datos actuales del sistema de horarios, incluidos los cambios guardados. Esta acción no se puede deshacer.',action:'Restaurar respaldo',danger:true}))return;
     state=migrateData(data);daySelected=currentOperationalDay();month=daySelected.slice(0,7);scheduleMode='day';persist();closeModal();navigate('schedule');toast('Respaldo cargado; consulta el estado de guardado.')
   }catch(err){toast(err.message||'No se pudo restaurar el respaldo.',true)}
   finally{event.target.value=''}
