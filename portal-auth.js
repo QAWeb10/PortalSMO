@@ -64,7 +64,8 @@ async function check(){
 async function login(email,password){
  const c=await getClient(); const {data,error}=await c.auth.signInWithPassword({email,password});
  verified=false;viewer=null;
- if(error||(!valid(data.user)&&!viewerValid(data.user))){if(!error)await c.auth.signOut({scope:'local'});throw Error('Acceso denegado');}
+ if(error)throw Error(error.message||'Supabase rechazo el inicio de sesion');
+ if(!valid(data.user)&&!viewerValid(data.user)){await c.auth.signOut({scope:'local'});throw Error('Supabase acepto la cuenta, pero el portal no reconoce su UID o su rol.');}
  verified=valid(data.user);if(!verified)viewer=data.user;
  return {nombre:verified?NAME:viewerName(viewer),admin:verified,rol:verified?'ADMIN':'VISUALIZADOR',cuadrilla:verified?'ADMIN':'VISUALIZADOR',area:verified?'CALIDAD':viewerArea(viewer)};
 }

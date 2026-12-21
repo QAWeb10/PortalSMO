@@ -6,7 +6,7 @@
 <title>PortalSMO</title>
 <link rel="preconnect" href="https://mefshrfkdtmvfrcpzumi.supabase.co">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<script src="portal-auth.js?v=20261218-horarios"></script>
+<script src="portal-auth.js?v=20261221-admin-smo-v3"></script>
 </head>
 <body>
 <style>
@@ -3781,7 +3781,7 @@ let usuario = entrada;
 const password = document.getElementById("password").value;
 const turno = document.getElementById("turno").value;
 let user = personal[usuario];
-let autorizado=false, remoto=false;
+let autorizado=false, remoto=false, errorAcceso="Usuario o contraseña incorrectos";
 if(!turno){Swal.fire({icon:'warning',title:'Turno requerido'});return;}
 if(user && usuario!=='Felix Montoya' && user.pass===password.trim()){autorizado=true;}
 else if(usuario==='Felix Montoya'){Swal.fire({icon:'info',title:'Introduce tu correo de Supabase'});return;}
@@ -3789,7 +3789,7 @@ else if(!user){
  try{
  const email=entrada.includes('@')?entrada:entrada.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'.').replace(/^\\.+|\\.+$/g,'')+'@portalsmo.example';
  user=await PortalAuth.login(email,password);usuario=user.nombre;autorizado=true;remoto=true;
- }catch(e){autorizado=false;}
+ }catch(e){autorizado=false;errorAcceso=e.message||errorAcceso;}
 }
 document.getElementById('password').value='';
 if(autorizado){
@@ -3851,7 +3851,7 @@ mostrarHome(usuario);
     Swal.fire({
         icon: 'error',
         title: 'Acceso denegado',
-        text: 'Usuario o contraseña incorrectos',
+        text: errorAcceso,
         confirmButtonText: 'Aceptar',
         confirmButtonColor: '#A10A04',
         background: '#ffffff',
