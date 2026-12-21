@@ -370,7 +370,7 @@ function renderRounds(rows, start, end, analyst) {
 }
 
 async function load() {
-    if (busy)
+    if (busy || exporting)
         return;
     const a = new Date($('start').value), b = new Date($('end').value);
     if (!Number.isFinite(+a) || !Number.isFinite(+b) || a >= b)
@@ -486,7 +486,7 @@ function isPreliminary() {
     return !consulted || busy || !photoReady || [...$('stock').rows].some(r => !cellValue(r.cells[3]) || !Number.isFinite(Number(cellValue(r.cells[3]))) || Number(cellValue(r.cells[3])) < 0);
 }
 function invalidate() {
-    clearImages();
+    invalidateExport();
     consulted = false;
     for (const [id] of defs) {
         if (!manual.has(id) && id !== 'stock') {
@@ -659,45 +659,101 @@ async function capture() {
             await Promise.all([...p.querySelectorAll('img')].map(img => img.decode ? img.decode() : Promise.resolve()));
             if (!fits(p)) throw Error('El resumen excede la plantilla; revisa los datos de encabezado.');
             el('div',p,`${i+1} / ${pages.length}`,'position:absolute;bottom:9px;right:26px;font-size:10px;');
-            const canvas = await html2canvas(p,{scale:2,backgroundColor:'#ffffff',windowWidth:1000,width:816,height:1056});
-            output.push({canvas, stock:p.children[1].textContent.includes('INSUMOS')});
+            // Render one page at a time and release its pixel buffer immediately.
+            // Keep the actual PNG bytes for both export formats, not a stack of canvases.
+            const scale = window.matchMedia('(max-width: 768px), (pointer: coarse)').matches ? 1.5 : 2;
+            const canvas = await html2canvas(p,{
+                scale,backgroundColor:'#ffffff',windowWidth:1000,width:816,height:1056,
+                onclone: cloned => {
+                    // The report page is a body sibling of #app, not part of it.
+                    // Avoid decoding all the original form's evidence and previews again.
+                    cloned.getElementById('app')?.remove();
+                }
+            });
+            try {
+                const blob = await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('No se pudo crear PNG')),'image/png'));
+                output.push({blob, stock:p.children[1].textContent.includes('INSUMOS')});
+            } finally {
+                canvas.width = canvas.height = 0;
+            }
         }
         return output;
     } finally { pages.forEach(p=>p.remove()); }
 }
-function save(blob, name) { const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 3000); }
+function save(blob, name) {
+    const url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = name;
+    // Downloads must never navigate or submit the live report.
+    document.body.append(a);
+    a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
 const filename = () => 'Cierre-turno-' + $('start').value.replace(/:/g, '-');
 let imageUrls = [];
-let exporting = false;
+let exporting = false, renderedPages = null, exportRevision = 0;
+
 function clearImages() {
+    // Only discard previews. Manual and automatic report data stay intact,
+    // and the already-rendered pages are still available for a PDF.
     imageUrls.forEach(url=>URL.revokeObjectURL(url));
     imageUrls = [];
     $('imagePages').replaceChildren();
     $('imagePages').hidden = true;
+    $('imagePreviewActions').hidden = true;
     $('clearImages').disabled = true;
+}
+function invalidateExport() {
+    exportRevision++;
+    renderedPages = null;
+    clearImages();
+    clearExportCheckpoint();
+}
+function setExportBusy(value) {
+    exporting = value;
+    $('load').closest('.panel').inert = value;
+    $('report').inert = value;
+    $('draftPanel').inert = value;
+    $('finishPanel').inert = value;
+    $('pdf').disabled = $('png').disabled = $('pdfFromImages').disabled = value;
+    $('clearImages').disabled = value || $('imagePages').hidden;
 }
 async function output(kind) {
     if (exporting || busy || cloudBusy || !ready(kind)) return;
-    exporting = true;
+    setExportBusy(true);
     try {
-        const pages = await capture();
-        if (kind === 'pdf') { await generatePdf(pages); return; }
+        // Only an emergency, same-tab recovery point. It does not sync,
+        // finalize, replace, or extend the lifetime of the saved cloud draft.
+        await Promise.race([
+            saveExportCheckpoint().catch(()=>false),
+            new Promise(resolve=>setTimeout(()=>resolve(false),2000))
+        ]);
+        const revision = exportRevision;
+        const pages = renderedPages || await capture();
+        if (revision !== exportRevision) throw Error('El cierre cambió durante la exportación. Intenta de nuevo.');
+        renderedPages = pages;
+        if (kind === 'pdf') {
+            await generatePdf(pages);
+            notify('PDF generado. Tu cierre sigue abierto; puedes generar imágenes también.','success');
+            return;
+        }
         const panel = $('imagePages');
         clearImages(); panel.hidden = false;
+        $('imagePreviewActions').hidden = false;
         for (const [i,page] of pages.entries()) {
-            const blob = await new Promise((resolve,reject)=>page.canvas.toBlob(b=>b?resolve(b):reject(Error('No se pudo crear PNG')),'image/png'));
+            const blob = page.blob;
             const name = filename() + (page.stock ? '-Insumos' : '-Pagina-'+(i+1)) + '.png';
             const card = document.createElement('div'); card.style.cssText='width:100%;max-width:340px;min-width:0;';
-            const img = document.createElement('img'); img.src=URL.createObjectURL(blob); imageUrls.push(img.src); img.alt=name; img.style.cssText='width:100%;display:block;';
+            const img = document.createElement('img'); img.loading='lazy'; img.decoding='async'; img.src=URL.createObjectURL(blob); imageUrls.push(img.src); img.alt=name; img.style.cssText='width:100%;display:block;';
             const label = document.createElement('p'); label.textContent=page.stock?'Insumos':'Página '+(i+1);
-            const copy = document.createElement('button'); copy.textContent='Copiar imagen'; copy.onclick=async()=>{try { if (!navigator.clipboard?.write || !window.ClipboardItem) throw Error('No compatible'); await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]); notify('Imagen copiada. Pégala antes de copiar otra.','success'); } catch(e) {notify('No se pudo copiar. Descarga esta imagen.');}};
-            const download = document.createElement('button'); download.textContent='Descargar'; download.onclick=()=>save(blob,name);
+            const copy = document.createElement('button'); copy.type='button'; copy.textContent='Copiar imagen'; copy.onclick=async()=>{try { if (!navigator.clipboard?.write || !window.ClipboardItem) throw Error('No compatible'); await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]); notify('Imagen copiada. Pégala antes de copiar otra.','success'); } catch(e) {notify('No se pudo copiar. Descarga esta imagen.');}};
+            const download = document.createElement('button'); download.type='button'; download.textContent='Descargar'; download.onclick=()=>save(blob,name);
             card.append(label,img,copy,download); panel.append(card);
         }
-        $('clearImages').disabled = false;
-        panel.scrollIntoView({block:'start'});
-        notify('Imágenes listas. Copia o descarga cada página.','success');
-    } catch(e) { notify('No se pudo exportar: '+e.message); } finally { exporting=false; }
+        $('imagePreviewActions').scrollIntoView({block:'start'});
+        notify('Imágenes listas. Tu cierre sigue abierto; también puedes generar el PDF.','success');
+    } catch(e) {
+        notify('No se pudo exportar: '+e.message+'. Tu captura no se eliminó.');
+    } finally { setExportBusy(false); }
 }
 (async () => {
     await PortalAuth.check();
@@ -727,15 +783,14 @@ async function output(kind) {
     }
     applyArea();
     const syncArea = () => {
-        clearImages();
         if (!includesStock()) stopCamera();
         applyArea();
     };
     $('workArea').addEventListener('change', syncArea);
     $('workArea').addEventListener('input', syncArea);
+    // Returning from downloads or using the browser's back/forward cache
+    // must not clear the preview or invalidate any report data.
     window.addEventListener('pageshow', syncArea);
-    $('app').hidden = false;
-    for (const id of ['followShipping','followReceiving']) $(id).addEventListener('input', clearImages);
     $('load').onclick = load;
     for (const id of ['start', 'end'])
         $(id).onchange = () => { invalidate(); $('status').textContent = 'Periodo modificado. Consulta nuevamente.'; };
@@ -852,7 +907,7 @@ async function output(kind) {
             photoStamp = stamp;
             photoReady = true;
             photoChanged = true;
-            clearImages();
+            invalidateExport();
             markDraftDirty();
             $('camera').textContent = 'Volver a tomar foto';
             stopCamera();
@@ -865,8 +920,13 @@ async function output(kind) {
     $('pdf').onclick = () => output('pdf');
     $('png').onclick = () => output('png');
     $('clearImages').onclick = clearImages;
+    $('pdfFromImages').onclick = () => output('pdf');
+    $('backToReport').onclick = () => $('report').scrollIntoView({block:'start'});
+    // Recover before making the form editable. Normal startup is unaffected
+    // when there is no per-tab recovery marker.
+    await recoverExportCheckpoint(stopCamera).catch(()=>{});
+    $('app').hidden = false;
     initCloudDrafts(stopCamera);
-
 })();
 
 // Indicadores visuales: no modifican los registros ni las consultas.
@@ -889,19 +949,67 @@ for (const id of ['start', 'end']) {
 async function generatePdf(pages) {
     const {jsPDF} = window.jspdf;
     const doc = new jsPDF({orientation:'portrait',unit:'mm',format:'letter'});
-    pages.forEach(({canvas},i)=>{if(i)doc.addPage();doc.addImage(canvas,'PNG',0,0,doc.internal.pageSize.getWidth(),doc.internal.pageSize.getHeight());});
+    for (const [i,page] of pages.entries()) {
+        if (i) doc.addPage();
+        const bytes = new Uint8Array(await page.blob.arrayBuffer());
+        doc.addImage(bytes,'PNG',0,0,doc.internal.pageSize.getWidth(),doc.internal.pageSize.getHeight(),undefined,'FAST');
+    }
     doc.save(filename()+'.pdf');
 }
 
-// Continuidad del cierre: autenticación y persistencia exclusivamente en dashboards.
-// Los registros operativos nunca se escriben desde este módulo.
+// Continuidad QA: credencial de recuperación aleatoria, sin segundo login.
+// Admin conserva su sesión autenticada de dashboards; respaldo local solo si falla la nube.
 const DRAFT_TABLE = 'smo_cierre_turno';
 const PHOTO_BUCKET = 'smo-cierre-insumos';
 let cloudClient = null, cloudUser = null, cloudBusy = false, activeDraft = null;
 let draftDirty = false, draftRestoring = false, photoChanged = false, photoPath = null, pendingDraftId = null;
 const portalName = () => String(session.nombre || localStorage.getItem('usuarioPortal') || '').trim();
 const selectedAnalyst = () => isAdmin() ? $('analyst').value : portalName();
-let remoteDraft = null;
+let remoteDraft = null, localDbPromise=null, localReady=false, initializingDraft=true;
+let qaRemoteReady=false, transferCode='', legacyDraft=null;
+const qaMode=()=>!isAdmin();
+const localMode=()=>qaMode()&&!qaRemoteReady;
+const qaOwner=()=> 'qa:'+portalName().trim().toUpperCase();
+const codeKey=()=> 'smo-cierre-transfer-v1:'+portalName().trim().toUpperCase();
+const normalizeCode=v=>String(v||'').trim().toLowerCase().replace(/[\s-]/g,'');
+const validCode=v=>/^[0-9a-f]{32}$/.test(v);
+function newTransferCode(){return Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');}
+function rememberCode(code,expires=Date.now()+4*60*60*1000){
+    transferCode=code;
+    try{
+        if(code)localStorage.setItem(codeKey(),JSON.stringify({code,expires}));
+        else localStorage.removeItem(codeKey());
+    }catch{}
+}
+function restoreCode(){
+    try{const r=JSON.parse(localStorage.getItem(codeKey())||'null');
+        if(r&&r.expires>Date.now()&&validCode(r.code))transferCode=r.code;
+        else rememberCode('');
+    }catch{transferCode='';}
+}
+async function qaApi(action,body={}){
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),action==='health'?7000:22000);
+    try{
+        const r=await fetch('https://mefshrfkdtmvfrcpzumi.supabase.co/functions/v1/qa-cierre-avance',{
+            method:'POST',headers:{'Content-Type':'application/json',apikey:'sb_publishable_l5ePHIP97cfvmMIKQw9Ilg_7KnK94Ty'},
+            body:JSON.stringify({action,analyst:portalName().toUpperCase(),...body}),signal:controller.signal
+        });
+        const d=await r.json().catch(()=>({}));
+        if(!r.ok)throw Error(d.error||'Servicio de avances no disponible.');
+        return d;
+    }finally{clearTimeout(timer);}
+}
+function setTransferView(){
+    const available=qaMode()&&qaRemoteReady&&transferCode&&remoteDraft?.owner_id===qaOwner()&&!expired(remoteDraft);
+    $('transferBox').hidden=!available;
+    $('transferCodeView').value=available?transferCode.match(/.{1,8}/g).join('-'):'';
+    $('copyTransferCode').disabled=cloudBusy;
+    $('transferOpen').disabled=cloudBusy;
+}
+const localOwner=()=> 'local:'+portalName().toUpperCase();
+const draftOwnerId=()=>localMode()?localOwner():qaMode()?qaOwner():cloudUser?.id;
+const draftAvailable=()=>localMode()?localReady:qaMode()?qaRemoteReady:!!cloudUser;
+const draftPlace=()=>localMode()?'en este equipo':'en la nube';
 const DRAFT_TTL_MS=4*60*60*1000;
 const ownSelection=()=>selectedAnalyst().trim().toUpperCase()===portalName().toUpperCase();
 const expiresAt=row=>Date.parse(row?.updated_at||'')+DRAFT_TTL_MS;
@@ -913,25 +1021,27 @@ function formatDraftDate(value) {
 function syncDraftState() {
     const badge=$('draftBadge');
     let label='Nuevo',state='';
-    if(cloudBusy) label='Procesando';
+    if(cloudBusy||initializingDraft) label='Preparando';
     else if($('draftStatus').dataset.state==='error') {label='Revisar guardado';state='error';}
     else if(draftDirty) {label='Sin guardar';state='dirty';}
-    else if(!cloudUser) label='Sin conexión';
+    else if(!draftAvailable()) label='Sin guardado';
     else if(expired(activeDraft)) {label='Vencido';state='dirty';}
     else if(activeDraft?.estado==='FINALIZADO') {label='Finalizado';state='saved';}
     else if(activeDraft) {label='En avance';state='saved';}
     else if(remoteDraft&&!expired(remoteDraft)) {label='Avance disponible';state='saved';}
     badge.textContent=label;badge.dataset.state=state;
     const hint=$('recoveryHint'),available=remoteDraft&&!expired(remoteDraft);
-    hint.hidden=!cloudUser;
+    hint.hidden=false;
     hint.textContent=!ownSelection()?'Estás consultando a otro analista. Solo puedes guardar tu propio cierre.':
-        available?'Tu avance: '+(remoteDraft.turno?'turno '+remoteDraft.turno+' · ':'')+(remoteDraft.area||'Sin área')+' · vence '+formatDraftDate(expiresAt(remoteDraft)):
-        expired(activeDraft)?'El avance venció. Puedes volver a guardar los datos que tienes en pantalla.':
-        'No hay un avance vigente. Cada guardado dura 4 horas.';
-    $('finishHint').textContent=!cloudUser?'Conecta tu cuenta para finalizar y guardar en la nube.':
+        available?'Tu avance '+draftPlace()+': '+(remoteDraft.turno?'turno '+remoteDraft.turno+' · ':'')+(remoteDraft.area||'Sin área')+' · vence '+formatDraftDate(expiresAt(remoteDraft)):
+        expired(activeDraft)?'El avance venció. Puedes guardar otra vez los datos de esta pantalla.':
+        !draftAvailable()?'Puedes consultar y exportar aunque el guardado no esté disponible.':
+        localMode()?'Sin conexión a avances en la nube · respaldo en este equipo durante 4 horas.':qaMode()?'Guarda en la nube y recupera desde otro equipo con tu código.':'No hay un avance vigente. Cada guardado dura 4 horas.';
+    $('finishHint').textContent=!draftAvailable()?'Puedes generar el PDF o las imágenes sin guardar un avance.':
         !ownSelection()?'Consulta de otro analista: puedes generar PDF o imágenes, pero no guardar su cierre.':
         activeDraft?.estado==='FINALIZADO'&&!draftDirty&&!expired(activeDraft)?'Este cierre ya está finalizado. Puedes generar el PDF o las imágenes.':
-        'Guarda el cierre como finalizado antes de generar el PDF o las imágenes.';
+        'Finaliza y guarda '+draftPlace()+', o genera directamente el PDF o las imágenes.';
+    setTransferView();
 }
 const draftStatus = (message,state='')=>{
     $('draftStatus').textContent=message;$('draftStatus').dataset.state=state;syncDraftState();
@@ -939,19 +1049,15 @@ const draftStatus = (message,state='')=>{
 function markDraftDirty() {
     if(draftRestoring)return;
     draftDirty=true;
-    draftStatus(cloudUser?'Guarda el avance para continuar después desde otro equipo.':'Cambios sin guardar. Conecta tu cuenta QA.');
+    draftStatus(draftAvailable()?'Guarda el avance para continuar después '+(localMode()?'en este mismo equipo.':'desde otro equipo.'):'Cambios sin guardar. Puedes generar reportes sin guardar un avance.');
     setCloudControls();
 }
 function setCloudControls() {
-    const enabled=!!cloudUser&&!cloudBusy,own=enabled&&ownSelection(),existing=activeDraft&&!expired(activeDraft);
+    const enabled=draftAvailable()&&!cloudBusy&&!initializingDraft,own=enabled&&ownSelection(),existing=activeDraft&&activeDraft.owner_id===draftOwnerId()&&!expired(activeDraft);
     $('recoverDraft').disabled=!enabled;
     for(const id of ['saveDraft','saveDraftBottom'])$(id).disabled=!own||!!(existing&&!draftDirty);
     $('finishDraft').disabled=!own||!!(existing&&activeDraft.estado==='FINALIZADO'&&!draftDirty);
     $('newDraft').disabled=cloudBusy;
-    $('cloudLogin').disabled=cloudBusy;
-    $('cloudDisconnect').hidden=!cloudUser||isAdmin();
-    $('cloudDisconnect').disabled=cloudBusy;
-    $('cloudConnect').hidden=isAdmin()||!!cloudUser;
     syncDraftState();
 }
 function setCloudBusy(value) {
@@ -961,47 +1067,100 @@ function setCloudBusy(value) {
     document.querySelector('.export-bar').inert = value;
     setCloudControls();
 }
-function qaCloudClient() {
-    if (!cloudClient) {
-        cloudClient = window.supabase.createClient(
-            'https://mefshrfkdtmvfrcpzumi.supabase.co',
-            'sb_publishable_l5ePHIP97cfvmMIKQw9Ilg_7KnK94Ty',
-            {auth:{storage:sessionStorage,storageKey:'smo-cierre-qa-auth-v1',persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}}
-        );
-    }
-    return cloudClient;
+// Respaldo local de contingencia: nunca se presenta como guardado remoto.
+function openLocalDb() {
+    if(localDbPromise)return localDbPromise;
+    localDbPromise=new Promise((resolve,reject)=>{
+        if(!window.indexedDB){reject(Error('El navegador no permite guardar avances locales.'));return;}
+        const req=window.indexedDB.open('SMO_CierreTurno_Local',1);
+        req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains('avances'))db.createObjectStore('avances',{keyPath:'owner_id'});};
+        req.onsuccess=()=>{const db=req.result;db.onversionchange=()=>db.close();resolve(db);};
+        req.onerror=()=>reject(req.error||Error('Almacenamiento local no disponible.'));
+        req.onblocked=()=>reject(Error('El almacenamiento del navegador está ocupado.'));
+    }).catch(e=>{localDbPromise=null;throw e;});
+    return localDbPromise;
 }
-function cloudIdentityValid(user) {
-    const m = user?.app_metadata || {};
-    if (isAdmin()) return m.portal_role === 'admin';
-    return m.portal_role === 'calidad' && String(m.analyst_name||'').trim().toUpperCase() === portalName().toUpperCase();
+async function localCleanup() {
+    const db=await openLocalDb();
+    return new Promise((resolve,reject)=>{
+        const tx=db.transaction('avances','readwrite'),store=tx.objectStore('avances'),req=store.openCursor();
+        req.onsuccess=()=>{const cursor=req.result;if(cursor){if(expired(cursor.value))cursor.delete();cursor.continue();}};
+        tx.oncomplete=resolve;tx.onabort=tx.onerror=()=>reject(tx.error||Error('No se pudo depurar el avance local.'));
+    });
+}
+async function localRead() {
+    const db=await openLocalDb();
+    return new Promise((resolve,reject)=>{
+        const tx=db.transaction('avances','readwrite'),store=tx.objectStore('avances'),req=store.get(localOwner());
+        let row=null;
+        req.onsuccess=()=>{row=req.result||null;if(expired(row)){store.delete(localOwner());row=null;}};
+        tx.oncomplete=()=>resolve(row);tx.onabort=tx.onerror=()=>reject(tx.error||Error('No se pudo recuperar el avance local.'));
+    });
+}
+async function localWrite(base,fields) {
+    const db=await openLocalDb();
+    return new Promise((resolve,reject)=>{
+        const tx=db.transaction('avances','readwrite'),store=tx.objectStore('avances'),req=store.get(localOwner());
+        let row,failure;
+        req.onsuccess=()=>{
+            const existing=req.result,valid=existing&&!expired(existing)?existing:null;
+            if((base&&(!valid||valid.id!==base.id||valid.revision!==base.revision))||(!base&&valid)){
+                failure=Error('El avance cambió en otra pestaña. Recupéralo antes de guardar.');tx.abort();return;
+            }
+            row={...fields,id:valid?.id||crypto.randomUUID(),owner_id:localOwner(),owner_name:portalName(),
+               revision:(valid?.revision||0)+1,updated_at:new Date().toISOString()};
+            store.put(row);
+        };
+        tx.oncomplete=()=>resolve(row);tx.onabort=tx.onerror=()=>reject(failure||tx.error||Error('No se pudo guardar en este navegador.'));
+    });
 }
 async function connectCloud() {
-    cloudUser = null;
-    if (isAdmin()) cloudClient = PortalAuth.analyticsClient();
-    else qaCloudClient();
-    const {data,error} = await cloudClient.auth.getSession();
-    if (error) throw error;
-    if (!data.session) { setCloudControls(); draftStatus('Conecta tu cuenta QA para guardar y abrir avances.'); return; }
-    const checked = await cloudClient.auth.getUser();
-    if (checked.error) throw checked.error;
-    if (!cloudIdentityValid(checked.data.user)) {
-        if (!isAdmin()) await cloudClient.auth.signOut({scope:'local'});
-        throw Error('La cuenta de dashboards no está vinculada al analista activo.');
+    if(qaMode()){
+        // No pedir ni reenviar las contraseñas del portal. El servicio usa
+        // únicamente una credencial aleatoria para el avance concreto.
+        restoreCode();
+        // El respaldo anterior no debe retrasar la conexión a la nube.
+        const localTask=(async()=>{try{await openLocalDb();localReady=true;await localCleanup();legacyDraft=await localRead();}catch{localReady=false;}})();
+        try{
+            await qaApi('health');qaRemoteReady=true;
+            await refreshOwnDraft();
+            draftStatus(remoteDraft?'Tienes un avance en la nube. Pulsa Recuperar avance.':'Listo para guardar tu cierre en la nube.','saved');
+            localTask.then(()=>{if(legacyDraft&&!remoteDraft&&!draftDirty&&!activeDraft)draftStatus('Hay un avance anterior en este equipo. Puedes recuperarlo y guardarlo en la nube.','saved');});
+        }catch(e){
+            qaRemoteReady=false;
+            await localTask;
+            if(!localReady)throw e;
+            await refreshOwnDraft();
+            draftStatus('La nube no está disponible. Puedes guardar en este equipo y exportar.','error');
+        }
+        return;
     }
-    cloudUser = checked.data.user;
-    await refreshOwnDraft();
-    draftStatus(draftDirty?'Conectado. Guarda tus cambios para continuar después.':remoteDraft?'Tienes un avance disponible. Pulsa Recuperar avance.':'Listo para iniciar tu cierre.','saved');
-}
-async function refreshOwnDraft() {
-    const {data,error}=await cloudClient.from(DRAFT_TABLE).select('*')
-        .eq('owner_id',cloudUser.id).eq('analyst',portalName()).maybeSingle();
+    cloudUser=null;cloudClient=PortalAuth.analyticsClient();
+    const {data,error}=await cloudClient.auth.getSession();
     if(error)throw error;
-    // La base aplica la vigencia y propiedad de cada registro; la pantalla
-    // también rechaza datos ajenos si se instala antes de la migración.
-    remoteDraft=data&&data.owner_id===cloudUser.id&&String(data.analyst||'').toUpperCase()===portalName().toUpperCase()&&!expired(data)?data:null;
-    syncDraftState();
-    return remoteDraft;
+    if(!data.session)throw Error('Tu sesión administrativa no está disponible.');
+    const checked=await cloudClient.auth.getUser();
+    if(checked.error)throw checked.error;
+    if(checked.data.user?.app_metadata?.portal_role!=='admin')throw Error('No se pudo comprobar la sesión administrativa.');
+    cloudUser=checked.data.user;
+    await refreshOwnDraft();
+    draftStatus(remoteDraft?'Tienes un avance disponible. Pulsa Recuperar avance.':'Listo para iniciar tu cierre.','saved');
+}
+async function refreshOwnDraft(withPhoto=false) {
+    if(localMode()){
+        const data=await localRead();
+        remoteDraft=data&&data.owner_id===localOwner()&&String(data.analyst||'').toUpperCase()===portalName().toUpperCase()?data:null;
+    }else if(qaMode()){
+        const response=transferCode?await qaApi('get',{code:transferCode,include_photo:withPhoto}):{row:null};
+        const row=response.row;
+        remoteDraft=row&&row.owner_id===qaOwner()&&String(row.analyst||'').toUpperCase()===portalName().toUpperCase()&&!expired(row)?row:null;
+        if(remoteDraft)rememberCode(transferCode,expiresAt(remoteDraft));
+    }else{
+        const {data,error}=await cloudClient.from(DRAFT_TABLE).select('*').eq('owner_id',cloudUser.id).eq('analyst',portalName()).maybeSingle();
+        if(error)throw error;
+        remoteDraft=data&&data.owner_id===cloudUser.id&&String(data.analyst||'').toUpperCase()===portalName().toUpperCase()&&!expired(data)?data:null;
+    }
+    syncDraftState();return remoteDraft;
 }
 const tableValues = id => [...$(id).rows].map(r=>[...r.cells].slice(0,defs.find(d=>d[0]===id)[3].length).map(cellValue));
 function manualSnapshot() {
@@ -1024,6 +1183,102 @@ function showPhoto(dataUrl,stamp,path) {
     $('camera').textContent=dataUrl?'Volver a tomar foto':'Abrir cámara';
     $('cameraStatus').textContent=dataUrl?'Fotografía capturada · '+photoStamp:'Pendiente: toma una fotografía de los insumos.';
 }
+// Safety net for mobile browsers that reload or discard a tab while exporting.
+// Separate from the cloud/local draft; limited to the current browser tab and 4h.
+const exportMarkerKey = () => 'smo-cierre-export-v1:'+PortalAuth.role()+':'+portalName().toUpperCase();
+function exportMarker() {
+    try { return JSON.parse(sessionStorage.getItem(exportMarkerKey())||'null'); } catch { return null; }
+}
+const hasExportCheckpoint = () => !!exportMarker();
+function clearExportCheckpoint() {
+    const marker=exportMarker();
+    try {sessionStorage.removeItem(exportMarkerKey());} catch {}
+    if(marker?.id) openLocalDb().then(db=>{
+        const tx=db.transaction('avances','readwrite');
+        tx.objectStore('avances').delete(marker.id);
+    }).catch(()=>{});
+}
+async function saveExportCheckpoint() {
+    const revision=exportRevision;
+    const prior=exportMarker();
+    const id=prior?.id || 'export:'+crypto.randomUUID();
+    const now=new Date().toISOString();
+    // Preserve exact displayed data, including the abbreviated incident descriptions.
+    const p=manualSnapshot();
+    const automatic=Object.fromEntries(defs.filter(([id])=>!manual.has(id)&&id!=='stock').map(([id])=>[id,[...$(id).rows].map(row=>[...row.cells].map(cell=>({text:cell.textContent,executive:cell.dataset.executive||''})))]));
+    const row={
+        owner_id:id,updated_at:now,role:PortalAuth.role(),user:portalName().toUpperCase(),
+        payload:p,automatic,consulted,status:$('status').textContent,
+        photo_data:photoReady?$('preview').getAttribute('src')||'':'',
+        photoStamp,photoPath,photoChanged,draftDirty,
+        activeDraft:activeDraft?Object.fromEntries(['id','owner_id','revision','updated_at','estado'].map(k=>[k,activeDraft[k]])):null,
+        pendingDraftId
+    };
+    const db=await openLocalDb();
+    if(revision!==exportRevision)return false;
+    await new Promise((resolve,reject)=>{
+        const tx=db.transaction('avances','readwrite');
+        tx.objectStore('avances').put(row);
+        tx.oncomplete=resolve;
+        tx.onerror=tx.onabort=()=>reject(tx.error||Error('No se pudo proteger el cierre.'));
+    });
+    if(revision!==exportRevision)return false;
+    try {sessionStorage.setItem(exportMarkerKey(),JSON.stringify({id,updated_at:now}));return true;}catch{return false;}
+}
+async function recoverExportCheckpoint(stopCamera) {
+    const marker=exportMarker();
+    if(!marker||typeof marker.id!=='string'||!marker.id.startsWith('export:'))return;
+    if(!Number.isFinite(expiresAt(marker))||expired(marker)){clearExportCheckpoint();return;}
+    const row=await Promise.race([
+        (async()=>{
+            const db=await openLocalDb();
+            return new Promise((resolve,reject)=>{
+                const req=db.transaction('avances','readonly').objectStore('avances').get(marker.id);
+                req.onsuccess=()=>resolve(req.result);
+                req.onerror=()=>reject(req.error);
+            });
+        })(),
+        new Promise(resolve=>setTimeout(()=>resolve(null),2000))
+    ]);
+    if(!row||expired(row)||row.role!==PortalAuth.role()||row.user!==portalName().toUpperCase())return;
+    const p=row.payload;
+    if(!p||p.version!==1||!Array.isArray(p.stock)||p.stock.length!==stock.length||!Array.isArray(p.lot)||!row.automatic)return;
+    if(!isAdmin()&&String(p.analyst||'').toUpperCase()!==portalName().toUpperCase())return;
+    draftRestoring=true;
+    try {
+        stopCamera();
+        $('start').value=p.start||''; $('end').value=p.end||'';
+        assignOption('shift',p.shift); assignOption('workArea',p.area);
+        if(isAdmin())assignOption('analyst',p.analyst);
+        const meta=$('meta');
+        meta.querySelector('[data-key="Turno"]').textContent=$('shift').value||'—';
+        meta.querySelector('[data-key="Fecha"]').textContent=$('start').value.slice(0,10);
+        meta.querySelector('[data-key="Cuadrilla"]').textContent=p.crew||'';
+        meta.querySelector('[data-key="Analista"]').textContent=p.analyst==='*'?'Todos los analistas':p.analyst||portalName();
+        $('operationsDelivered').value=p.operations??'';
+        $('followShipping').value=p.followShipping||'';
+        $('followReceiving').value=p.followReceiving||'';
+        replace('stock',p.stock);replace('lot',p.lot);
+        for(const [id] of defs){
+            if(manual.has(id)||id==='stock')continue;
+            const records=row.automatic[id]||[];
+            replace(id,records.map(r=>r.map(c=>c.text)));
+            [...$(id).rows].forEach((r,i)=>[...r.cells].forEach((c,j)=>{
+                if(records[i]?.[j]?.executive)c.dataset.executive=records[i][j].executive;
+            }));
+            if(!row.consulted)$(id).closest('section').querySelector('.empty-note').textContent='Pendiente de consultar el turno.';
+        }
+        showPhoto(row.photo_data||'',row.photoStamp,row.photoPath);
+        photoChanged=!!row.photoChanged;activeDraft=row.activeDraft||null;
+        pendingDraftId=row.pendingDraftId||null;draftDirty=!!row.draftDirty;
+        consulted=!!row.consulted;
+        applyArea();
+        $('status').textContent=(row.status||'Cierre recuperado.')+' · Captura recuperada en este equipo.';
+        refreshSummary();
+        notify('Recuperamos tu cierre anterior. Puedes volver a generar PDF o imágenes.','success');
+    }finally{draftRestoring=false;}
+}
+
 async function readPhoto(path) {
     if (!path) return '';
     const {data,error}=await cloudClient.storage.from(PHOTO_BUCKET).download(path);
@@ -1042,9 +1297,10 @@ function assignOption(id,value) {
 async function restoreDraft(row, stopCamera) {
     const p=row.payload || {};
     if (p.version!==1 || !Array.isArray(p.stock) || p.stock.length !== stock.length || !Array.isArray(p.lot)) throw Error('El avance tiene un formato incompatible. No se reemplazó el cierre actual.');
-    if(row.owner_id!==cloudUser.id||String(p.analyst||'').toUpperCase()!==portalName().toUpperCase())throw Error('Solo puedes recuperar tu propio avance.');
-    let image='',missingPhoto=false;
-    try {image=await readPhoto(row.photo_path);}
+    const legacy=qaMode()&&qaRemoteReady&&row.owner_id===localOwner();
+    if((row.owner_id!==draftOwnerId()&&!legacy)||String(p.analyst||'').toUpperCase()!==portalName().toUpperCase())throw Error('Solo puedes recuperar tu propio avance.');
+    let image='',missingPhoto=!!row.photo_missing;
+    try {image=qaMode()?(row.photo_data||''):await readPhoto(row.photo_path);}
     catch(e){missingPhoto=true;console.warn('Foto de insumos no recuperada:',e.message);}
     draftRestoring=true;
     try {
@@ -1059,27 +1315,48 @@ async function restoreDraft(row, stopCamera) {
         $('followReceiving').value=p.followReceiving||'';
         replace('stock',p.stock); replace('lot',p.lot);
         showPhoto(image,p.photoStamp,missingPhoto?null:row.photo_path);
-        activeDraft=row; remoteDraft=row; pendingDraftId=null;
+        activeDraft=row; if(!legacy)remoteDraft=row; pendingDraftId=null;
         applyArea();
         invalidate();
         $('status').textContent='Avance recuperado. Actualizando actividad del turno…';
         if ($('start').value && $('end').value) await load();
-        draftDirty=missingPhoto;
+        draftDirty=missingPhoto||legacy;
+        if(legacy){photoChanged=photoReady;draftStatus('Avance local recuperado. Guárdalo para continuar desde otro equipo.');return;}
         draftStatus((row.estado==='FINALIZADO'?'Cierre finalizado recuperado':'Avance recuperado')+' · '+formatDraftDate(row.updated_at)+(missingPhoto?' · La foto ya no está disponible; debes capturarla nuevamente.':consulted?'':' · Consulta de actividad pendiente.'),missingPhoto?'error':'saved');
         if(missingPhoto)notify('Se recuperaron los datos, pero no la foto de insumos. Captúrala nuevamente.');
     } finally { draftRestoring=false; }
 }
-async function recoverOwnDraft(stopCamera) {
-    if(cloudBusy||busy||exporting||!cloudUser)return;
+async function recoverOwnDraft(stopCamera,candidate='') {
+    if(cloudBusy||busy||exporting||!draftAvailable())return;
+    if(candidate&&!validCode(candidate)){notify('Pega el código completo de recuperación.');return;}
     setCloudBusy(true);
     draftStatus('Buscando tu avance…');
     try {
-        const row=await refreshOwnDraft();
-        if(!row){draftStatus('No tienes un avance vigente. Los avances vencen 4 horas después de guardarlos.');return;}
+        let row=null;
+        if(qaMode()&&qaRemoteReady&&candidate){
+            const result=await qaApi('get',{code:candidate,include_photo:true});
+            row=result.row;
+            if(!row||row.owner_id!==qaOwner()||expired(row)){
+                draftStatus('El código no corresponde a un avance vigente de tu usuario.','error');
+                $('transferRecover').hidden=false;return;
+            }
+        }else row=await refreshOwnDraft(true);
+        if(!row&&qaMode()&&qaRemoteReady&&!candidate&&legacyDraft&&!expired(legacyDraft)){
+            if(confirm('Hay un avance anterior guardado en este equipo. ¿Recuperarlo para guardarlo en la nube?'))row=legacyDraft;
+        }
+        if(!row){
+            if(qaMode()&&qaRemoteReady){
+                $('transferRecover').hidden=false;$('transferCodeInput').focus();
+                draftStatus('Pega el código del avance que guardaste en el otro equipo.');
+            }else draftStatus('No tienes un avance vigente. Los avances vencen 4 horas después de guardarlos.');
+            return;
+        }
         if(draftDirty&&!confirm('Tienes cambios sin guardar. ¿Recuperar tu avance y reemplazar los datos de esta pantalla?')){
             draftStatus('Cambios de esta pantalla sin guardar.');return;
         }
+        if(candidate)rememberCode(candidate,expiresAt(row));
         await restoreDraft(row,stopCamera);
+        $('transferRecover').hidden=true;$('transferCodeInput').value='';
         $('draftPanel').scrollIntoView({block:'start'});
     }catch(e){draftStatus('No se pudo recuperar: '+e.message,'error');}
     finally{setCloudBusy(false);}
@@ -1111,10 +1388,10 @@ function newClosure(stopCamera) {
     } finally { draftRestoring=false;setCloudControls(); }
 }
 async function persistDraft(finalize,stopCamera) {
-    if(!cloudUser||cloudBusy||busy||exporting)return;
+    if(!draftAvailable()||cloudBusy||busy||exporting)return;
     if(!ownSelection()){notify('Solo puedes guardar el cierre de tu propio usuario. Puedes exportar los datos de otros analistas.');return;}
     if(finalize&&!ready('final'))return;
-    if(finalize&&!confirm('¿Finalizar y guardar tu cierre? Podrás recuperarlo durante 4 horas.'))return;
+    if(finalize&&!confirm('¿Finalizar y guardar tu cierre '+draftPlace()+'? Podrás recuperarlo durante 4 horas.'))return;
     stopCamera();setCloudBusy(true);draftStatus(finalize?'Finalizando cierre…':'Guardando avance…');
     try {
         const current=await refreshOwnDraft();
@@ -1132,12 +1409,36 @@ async function persistDraft(finalize,stopCamera) {
         }else {
             // Borra únicamente un registro PROPIO vencido antes de crear uno nuevo,
             // aun cuando el cron de limpieza todavía no lo haya alcanzado.
-            const {error}=await cloudClient.rpc('smo_cierre_liberar_expirado');
-            if(error)throw error;
+            if(isAdmin()){const {error}=await cloudClient.rpc('smo_cierre_liberar_expirado');if(error)throw error;}
             if(activeDraft){activeDraft=null;pendingDraftId=null;photoPath=null;photoChanged=photoReady;}
         }
-        const ownerId=cloudUser.id,id=base?.id||(pendingDraftId||=crypto.randomUUID());
         const payload=manualSnapshot();
+        if(localMode()){
+            const photo=(includesStock()&&photoReady)?$('preview').src:'';
+            const result=await localWrite(base,{analyst:payload.analyst,turno:payload.shift,area:payload.area,inicio:payload.start,fin:payload.end,payload,photo_path:null,photo_data:photo,estado:finalize?'FINALIZADO':'BORRADOR'});
+            activeDraft=result;remoteDraft=result;pendingDraftId=null;photoPath=null;photoChanged=false;draftDirty=false;
+            draftStatus((finalize?'Cierre finalizado':'Avance guardado')+' en este equipo · '+formatDraftDate(result.updated_at),'saved');
+            notify(finalize?'Cierre finalizado en este equipo. Ya puedes exportarlo.':'Avance guardado en este equipo durante 4 horas.','success');
+            return;
+        }
+        if(qaMode()){
+            // If no valid record exists, create a fresh 128-bit code. A
+            // previous expired code never grants access to a new closure.
+            if(!base)rememberCode(newTransferCode());
+            const reuse=!!(base&&activeDraft?.id===base.id&&photoPath&&!photoChanged&&photoReady&&includesStock());
+            const photo=includesStock()&&photoReady&&!reuse?$('preview').src:'';
+            const response=await qaApi('save',{code:transferCode,revision:base?.revision??null,
+                payload:{...payload,analyst:portalName().toUpperCase()},photo,reuse_photo:reuse,estado:finalize?'FINALIZADO':'BORRADOR'});
+            const row=response.row;
+            if(!row||row.owner_id!==qaOwner())throw Error('No se confirmó el avance remoto.');
+            activeDraft=row;remoteDraft=row;pendingDraftId=null;photoPath=row.photo_path||null;photoChanged=false;draftDirty=false;legacyDraft=null;
+            rememberCode(transferCode,expiresAt(row));
+            $('transferRecover').hidden=true;
+            draftStatus((finalize?'Cierre finalizado':'Avance guardado')+' en la nube · '+formatDraftDate(row.updated_at),'saved');
+            notify(finalize?'Cierre finalizado. Ya puedes exportarlo.':'Avance guardado. Copia el código si vas a cambiar de equipo.','success');
+            return;
+        }
+        const ownerId=cloudUser.id,id=base?.id||(pendingDraftId||=crypto.randomUUID());
         let newPath=base&&activeDraft?.id===base.id?photoPath:null;
         if(!includesStock()||!photoReady)newPath=null;
         else if(photoChanged||!newPath){
@@ -1161,49 +1462,44 @@ async function persistDraft(finalize,stopCamera) {
     }catch(e){
         draftStatus('No confirmado: '+e.message+'. Los datos siguen en esta pantalla.','error');
         notify('No se confirmó el guardado. Revisa el mensaje antes de salir.');
-    }finally{setCloudBusy(false);}
+    }finally{
+        if (hasExportCheckpoint()) saveExportCheckpoint().catch(()=>{});
+        setCloudBusy(false);
+    }
 }
 function initCloudDrafts(stopCamera) {
     setCloudControls();
     const onChange=e=>{
         if(e.target.closest('#draftPanel')||draftRestoring) return;
         if(e.target.matches('input,select,textarea,[contenteditable=true]')) {
-            clearImages(); markDraftDirty();
+            invalidateExport(); markDraftDirty();
         }
     };
     $('app').addEventListener('input',onChange);
     $('app').addEventListener('change',onChange);
     $('lot').closest('section').addEventListener('click',e=>{
-        if(e.target.closest('button')) { clearImages(); markDraftDirty(); }
+        if(e.target.closest('button')) { invalidateExport(); markDraftDirty(); }
     });
     $('recoverDraft').onclick=()=>recoverOwnDraft(stopCamera);
+    $('transferRecover').onsubmit=e=>{e.preventDefault();recoverOwnDraft(stopCamera,normalizeCode($('transferCodeInput').value));};
+    $('transferCancel').onclick=()=>{$('transferRecover').hidden=true;$('transferCodeInput').value='';};
+    $('copyTransferCode').onclick=async()=>{
+        const field=$('transferCodeView');field.focus();field.select();
+        try{if(!navigator.clipboard?.writeText)throw Error('No disponible');await navigator.clipboard.writeText(field.value);notify('Código copiado. Guárdalo en privado.','success');}
+        catch{let copied=false;try{copied=document.execCommand('copy');}catch{}notify(copied?'Código copiado.':'Mantén presionado el código y selecciona Copiar.',copied?'success':'error');}
+    };
     $('newDraft').onclick=()=>newClosure(stopCamera);
     $('saveDraft').onclick=$('saveDraftBottom').onclick=()=>persistDraft(false,stopCamera);
     $('finishDraft').onclick=()=>persistDraft(true,stopCamera);
-    setInterval(()=>{if(!cloudBusy)setCloudControls();},30000);
-    $('cloudConnect').onsubmit=async e=>{
-        e.preventDefault(); if(cloudBusy)return;
-        setCloudBusy(true);draftStatus('Validando cuenta QA…');
-        try {
-            const password=$('cloudPassword').value;
-            $('cloudPassword').value='';
-            const {error}=await qaCloudClient().auth.signInWithPassword({email:$('cloudEmail').value.trim(),password});
-            if(error) throw error;
-            await connectCloud();
-        } catch(e) {draftStatus('No se pudo conectar: '+e.message,'error');}
-        finally {setCloudBusy(false);}
-    };
-    $('cloudDisconnect').onclick=async()=>{
-        if(cloudBusy) return;
-        if(draftDirty&&!confirm('Hay cambios sin guardar. ¿Desconectar de la nube?'))return;
-        setCloudBusy(true);
-        try {await cloudClient.auth.signOut({scope:'local'});}
-        finally {cloudUser=null;remoteDraft=null;draftStatus('Cuenta desconectada.');setCloudBusy(false);}
-    };
+    setInterval(()=>{
+        if(!cloudBusy)setCloudControls();
+        if(qaMode()&&localReady&&!cloudBusy)localCleanup().catch(()=>{});
+    },30000);
     window.addEventListener('beforeunload',e=>{if(draftDirty||cloudBusy){e.preventDefault();e.returnValue='';}});
-    if(!isAdmin()) {
-        $('cloudEmail').value=portalName().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'.').replace(/^\.+|\.+$/g,'')+'@portalsmo.example';
-    }
-    setCloudBusy(true);
-    connectCloud().catch(e=>draftStatus('Guardado remoto no disponible: '+e.message,'error')).finally(()=>setCloudBusy(false));
+    // La inicialización del almacenamiento no bloquea la consulta ni la
+    // exportación. Incluso si el navegador no permite guardar, el cierre funciona.
+    connectCloud().catch(e=>{
+        if(qaMode()){localReady=false;qaRemoteReady=false;}else cloudUser=null;
+        draftStatus('Guardado no disponible: '+e.message+'. Puedes consultar y exportar.','error');
+    }).finally(()=>{initializingDraft=false;setCloudControls();});
 }

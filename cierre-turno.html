@@ -374,10 +374,11 @@ section:has(#stock) th:nth-child(3), section:has(#stock) th:nth-child(4) { width
 #app .draft-secondary {color:#dcebf6;background:#233d53;border:1px solid #678196;}
 #app .draft-secondary:hover:not(:disabled) {background:#2d4d67;border-color:#86b8d8;}
 #app #saveDraft {background:#0878b8;border-color:#369cd3;color:#fff;}
-#cloudConnect {grid-column:1/-1;display:flex;align-items:end;gap:10px;flex-wrap:wrap;border-top:1px solid #456077;padding-top:12px;}
-#cloudConnect label {flex:1 1 200px;max-width:300px;min-width:0;}
-#cloudConnect p {margin:0;color:#b7cfe0;font-size:12px;flex-basis:100%;}
-#cloudDisconnect {background:transparent;color:#a8c6dc;border:0;padding:4px 6px;font-size:11px;min-height:24px;}
+#transferBox,#transferRecover {grid-column:1/-1;border-top:1px solid #456077;padding-top:9px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+#transferBox label,#transferRecover label {flex:1 1 235px;max-width:440px;font-size:12px;}
+#transferBox input,#transferRecover input {font-family:ui-monospace,monospace;font-size:12px;min-height:36px;}
+#transferBox small,#transferRecover small {color:#b8cfe0;font-size:11px;flex-basis:100%;line-height:1.4;}
+#transferBox button,#transferRecover button {min-height:36px;font-size:12px;}
 #app #finishPanel {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 16px;margin:0 0 10px;}
 #finishPanel strong {display:block;font-size:14px;margin-bottom:4px;}
 #finishPanel p {margin:0;color:#b8cfe0;font-size:12px;line-height:1.5;}
@@ -392,8 +393,8 @@ section:has(#stock) th:nth-child(3), section:has(#stock) th:nth-child(4) { width
   .draft-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
   #app .draft-actions button {white-space:normal;min-height:40px;padding:7px 8px;}
   #app #saveDraft {grid-column:1/-1;}
-  #cloudConnect label {max-width:none;flex-basis:100%;}
-  #cloudConnect button {width:100%;}
+  #transferBox label,#transferRecover label {flex-basis:100%;max-width:none;}
+  #transferBox input,#transferRecover input {font-size:14px;}
   #app #finishPanel {grid-template-columns:minmax(0,1fr);padding:12px;}
   .finish-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
   #app .finish-actions button {width:100%;min-height:42px;white-space:normal;padding:7px;}
@@ -419,9 +420,8 @@ section:has(#stock) th:nth-child(3), section:has(#stock) th:nth-child(4) { width
      <div class="draft-heading">
       <strong>Cierre actual</strong>
       <span id="draftBadge" class="draft-state">Nuevo</span>
-      <button type="button" id="cloudDisconnect" hidden>Desconectar</button>
      </div>
-     <span id="draftStatus" role="status" aria-live="polite">Verificando conexión…</span>
+     <span id="draftStatus" role="status" aria-live="polite">Preparando avance…</span>
      <span id="recoveryHint" hidden></span>
     </div>
     <div class="draft-actions">
@@ -429,11 +429,15 @@ section:has(#stock) th:nth-child(3), section:has(#stock) th:nth-child(4) { width
      <button class="draft-secondary" type="button" id="recoverDraft" disabled>Recuperar avance</button>
      <button type="button" id="saveDraft" disabled>Guardar avance</button>
     </div>
-    <form id="cloudConnect" hidden>
-     <p>Conecta tu cuenta QA para recuperar tus avances desde otros equipos.</p>
-     <label>Correo QA<input id="cloudEmail" type="email" autocomplete="username" required placeholder="Correo registrado en dashboards"></label>
-     <label>Contraseña<input id="cloudPassword" type="password" autocomplete="current-password" required></label>
-     <button type="submit" id="cloudLogin">Conectar</button>
+    <div id="transferBox" hidden>
+     <label>Código para continuar en otro equipo<input id="transferCodeView" readonly aria-label="Código de recuperación"></label>
+     <button class="draft-secondary" type="button" id="copyTransferCode">Copiar código</button>
+     <small>Úsalo solo si cambias de equipo. No lo compartas con otros analistas.</small>
+    </div>
+    <form id="transferRecover" hidden>
+     <label>Código del avance<input id="transferCodeInput" type="text" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Pega el código guardado" required></label>
+     <button type="submit" id="transferOpen">Recuperar</button>
+     <button type="button" id="transferCancel" class="draft-secondary">Cancelar</button>
     </form>
    </div>
    <div class="panel">
@@ -552,19 +556,24 @@ section:has(#stock) th:nth-child(3), section:has(#stock) th:nth-child(4) { width
    </div>
    <div class="actions export-bar">
     <strong>Compartir cierre</strong>
-    <button id="pdf">
+    <button type="button" id="pdf">
      Generar PDF
     </button>
-    <button id="png">
+    <button type="button" id="png">
      Generar imágenes
     </button>
 
-    <button id="clearImages" disabled>Limpiar imágenes</button>
+    <button type="button" id="clearImages" disabled>Limpiar imágenes</button>
+   </div>
+   <div id="imagePreviewActions" class="actions export-bar" hidden>
+    <strong>Imágenes del cierre</strong>
+    <button type="button" id="pdfFromImages">Generar PDF del mismo cierre</button>
+    <button type="button" id="backToReport" class="draft-secondary">Volver a captura</button>
    </div>
    <div id="imagePages" class="panel" hidden></div>
   <div id="notice" role="status" aria-live="polite" hidden><span id="noticeText"></span><button id="noticeClose" aria-label="Cerrar aviso">×</button></div>
   </main>
-  <script src="cierre-turno.js?v=28">
+  <script src="cierre-turno.js?v=31">
   </script>
  </body>
 </html>
