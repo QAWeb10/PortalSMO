@@ -8082,16 +8082,73 @@ function bloquearUnidadRecorrido(){
   if($("btnAlertasUnidad"))$("btnAlertasUnidad").disabled=locked||!alertasPendientes().length;
   if($("accionesRecorrido"))$("accionesRecorrido").hidden=locked;
 }
+// The global portal styles hide every footer that is not the credits footer.
+// Keep modal actions in a dedicated div, not a footer. Fit the dialog to the
+// visual viewport (keyboard, browser controls and zoom) and lock page scrolling.
+function abrirModalRecorrido(modal){
+  const root=document.documentElement, body=document.body;
+  const viewport=window.visualViewport;
+  const pos={x:window.scrollX||0,y:window.scrollY||0};
+  const previo=document.activeElement;
+  let liberado=false;
+  const ajustar=()=>{
+    const w=viewport?.width||window.innerWidth;
+    const h=viewport?.height||window.innerHeight;
+    const x=viewport?.offsetLeft||0,y=viewport?.offsetTop||0;
+    modal.style.setProperty("--qa-rec-width",Math.max(1,w-20)+"px");
+    modal.style.setProperty("--qa-rec-height",Math.max(1,h-20)+"px");
+    modal.style.setProperty("--qa-rec-left",x+w/2+"px");
+    modal.style.setProperty("--qa-rec-top",y+h/2+"px");
+  };
+  const liberar=()=>{
+    if(liberado)return;liberado=true;
+    viewport?.removeEventListener("resize",ajustar);
+    viewport?.removeEventListener("scroll",ajustar);
+    window.removeEventListener("resize",ajustar);
+    root.classList.remove("qa-rec-abierto");body.classList.remove("qa-rec-abierto");
+    if(window.scrollX!==pos.x||window.scrollY!==pos.y)window.scrollTo(pos.x,pos.y);
+    if(previo?.isConnected&&typeof previo.focus==="function")previo.focus({preventScroll:true});
+  };
+  root.classList.add("qa-rec-abierto");body.classList.add("qa-rec-abierto");
+  viewport?.addEventListener("resize",ajustar);
+  viewport?.addEventListener("scroll",ajustar);
+  window.addEventListener("resize",ajustar);
+  ajustar();
+  try{
+    modal.showModal();
+    // Do not focus the pre-filled textarea: that opened the Android keyboard
+    // before the user had the chance to press the confirmation button.
+    modal.querySelector("[data-qa-focus]")?.focus({preventScroll:true});
+    ajustar();
+  }catch(e){liberar();throw e;}
+  return liberar;
+}
 function formularioRecorrido({titulo,mensaje,campos=[],aceptar="Continuar",validar}){
-  return new Promise(resolve=>{
+  return new Promise((resolve,reject)=>{
     const modal=document.createElement("dialog");modal.className="qa-rec-modal";
-    modal.innerHTML='<header>'+esc(titulo)+'</header><form><p>'+esc(mensaje)+'</p>'+campos.map(c=>'<label>'+esc(c.label)+(c.area?'<textarea name="'+esc(c.key)+'" required rows="3">'+esc(c.value||"")+'</textarea>':'<input name="'+esc(c.key)+'" required autocomplete="off" maxlength="150" value="'+esc(c.value||"")+'">')+'</label>').join("")+'<p data-error role="alert" style="color:#a10a04"></p><footer><button type="button" class="btn btn-secondary" data-cancel>Volver</button><button type="submit" class="btn btn-primary">'+esc(aceptar)+'</button></footer></form>';
+    modal.setAttribute("aria-labelledby","qa-rec-titulo");
+    const camposHTML=campos.map(c=>'<label>'+esc(c.label)+(c.area?'<textarea name="'+esc(c.key)+'" required rows="3">'+esc(c.value||"")+'</textarea>':'<input name="'+esc(c.key)+'" required autocomplete="off" maxlength="150" value="'+esc(c.value||"")+'">')+'</label>').join("");
+    modal.innerHTML='<div class="qa-rec-title" id="qa-rec-titulo" tabindex="-1" autofocus data-qa-focus>'+esc(titulo)+'</div><form><div class="qa-rec-content"><p>'+esc(mensaje)+'</p>'+camposHTML+'<p class="qa-rec-error" data-error role="alert"></p></div><div class="qa-rec-actions"><button type="button" class="btn btn-secondary" data-cancel>Volver</button><button type="submit" class="btn btn-primary" data-confirmar>'+esc(aceptar)+'</button></div></form>';
     document.body.appendChild(modal);
-    const done=v=>{modal.close();modal.remove();resolve(v);};
+    let liberar=()=>{},terminado=false;
+    const done=v=>{
+      if(terminado)return;terminado=true;
+      if(modal.open)modal.close();
+      modal.remove();liberar();resolve(v);
+    };
     modal.querySelector("[data-cancel]").onclick=()=>done(null);
     modal.addEventListener("cancel",e=>{e.preventDefault();done(null);});
-    modal.querySelector("form").onsubmit=e=>{e.preventDefault();const valores=Object.fromEntries([...new FormData(e.target)].map(([k,v])=>[k,String(v).trim()]));const error=campos.some(c=>!valores[c.key])?"Completa todos los campos.":validar?.(valores);if(error){modal.querySelector("[data-error]").textContent=error;return;}done(valores);};
-    modal.showModal();
+    modal.addEventListener("close",()=>done(null));
+    const form=modal.querySelector("form");
+    form.onsubmit=e=>{
+      e.preventDefault();
+      const valores=Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,String(v).trim()]));
+      const error=campos.some(c=>!valores[c.key])?"Completa todos los campos.":validar?.(valores);
+      if(error){const aviso=modal.querySelector("[data-error]");aviso.textContent=error;aviso.scrollIntoView({block:"nearest"});return;}
+      done(valores);
+    };
+    try{liberar=abrirModalRecorrido(modal);}
+    catch(e){modal.remove();reject(e);}
   });
 }
 function snapshotRecorrido(r,accion){
@@ -8350,23 +8407,30 @@ async function abrirAuditoria(id){
 }
 
 function ventanaAlertas(titulo,contenido,botones){
-  return new Promise(resolve=>{
-    const modal=document.createElement("dialog");
-    modal.style.cssText="border:0;border-radius:14px;padding:0;width:min(560px,94vw);max-height:85vh;box-shadow:0 16px 60px #0005;color:#202124";
-    modal.innerHTML='<div style="background:#08264f;color:white;padding:16px;border-bottom:3px solid #F26306;font-weight:bold">'+esc(titulo)+'</div><div style="padding:16px;overflow:auto">'+contenido+'<div class="acciones" style="margin-top:16px">'+botones+'</div></div>';
+  return new Promise((resolve,reject)=>{
+    const modal=document.createElement("dialog");modal.className="qa-rec-modal qa-rec-alertas";
+    modal.setAttribute("aria-labelledby","qa-rec-titulo");
+    modal.innerHTML='<div class="qa-rec-title" id="qa-rec-titulo" tabindex="-1" autofocus data-qa-focus>'+esc(titulo)+'</div><div class="qa-rec-content">'+contenido+'</div><div class="qa-rec-actions">'+botones+'</div>';
     document.body.appendChild(modal);
-    const cerrar=v=>{modal.close();modal.remove();resolve(v);};
+    let liberar=()=>{},terminado=false;
+    const cerrar=v=>{
+      if(terminado)return;terminado=true;
+      if(modal.open)modal.close();
+      modal.remove();liberar();resolve(v);
+    };
     modal.addEventListener("cancel",e=>{e.preventDefault();cerrar(null);});
+    modal.addEventListener("close",()=>cerrar(null));
     modal.querySelectorAll("[data-cancel]").forEach(b=>b.onclick=()=>cerrar(null));
     modal.querySelector("[data-ok]").onclick=()=>{
       const filas=[...modal.querySelectorAll("[data-alerta]")];
       const decisiones=filas.map(f=>({nombre:f.dataset.alerta,generar:f.querySelector("input").checked,motivo:f.querySelector("textarea").value.trim()}));
       const falta=decisiones.find(x=>!x.generar&&!x.motivo);
-      if(falta){modal.querySelector("[data-error]").textContent="Escribe la justificación de cada alerta omitida.";return;}
+      if(falta){const aviso=modal.querySelector("[data-error]");aviso.textContent="Escribe la justificación de cada alerta omitida.";aviso.scrollIntoView({block:"nearest"});return;}
       cerrar(decisiones);
     };
     modal.querySelectorAll("[data-alerta]").forEach(f=>{const c=f.querySelector("input");c.onchange=()=>{f.querySelector("textarea").hidden=c.checked;};});
-    modal.showModal();
+    try{liberar=abrirModalRecorrido(modal);}
+    catch(e){modal.remove();reject(e);}
   });
 }
 async function revisarAlertasUnidad(cierre=true){
@@ -8427,7 +8491,8 @@ async function rechazarUnidad(){
   if(!String(audit.datos.eco||"").trim())return toast("No se puede rechazar sin identificar la caja física. Actualiza Puertas.");
   cierreAlertasEnCurso=true;
   try{
-    const form=await formularioRecorrido({titulo:"Rechazar esta unidad",mensaje:"Se generarán todas las alertas de transporte aún pendientes. Se conservará la inspección y el embarque quedará abierto, esperando una unidad de reemplazo.",aceptar:"Rechazar y generar alertas",campos:[{key:"motivo",label:"Motivo del rechazo",area:true,value:desviacionesUnidad(audit).map(n=>TITULOS_DESVIACION[n]||n).join("; ")}]});
+    const pendientes=alertasPendientes().length;
+    const form=await formularioRecorrido({titulo:"Rechazar esta unidad",mensaje:(pendientes?"Se generarán las "+pendientes+" alerta(s) de transporte pendientes.":"Las alertas de transporte de esta unidad ya están registradas. No se duplicarán.")+" Se conservará la inspección y el embarque quedará abierto para el reemplazo.",aceptar:pendientes?"Rechazar y generar alertas":"Confirmar rechazo",campos:[{key:"motivo",label:"Motivo del rechazo",area:true,value:desviacionesUnidad(audit).map(n=>TITULOS_DESVIACION[n]||n).join("; ")}]});
     if(!form)return;
     $("vistaAuditoria").inert=true;
     await sincronizarActual();
@@ -9974,14 +10039,33 @@ function qaDialog({
 .qa-historial .qa-history-photos{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}
 .qa-historial .qa-history-photos img{height:88px;width:108px;object-fit:contain;border-radius:4px;background:#f1f5f9}
 .qa-historial .qa-history-photos a{display:inline-block}
-.qa-rec-modal{width:min(520px,94vw);border:0;border-radius:12px;padding:0;box-shadow:0 15px 60px #0005;color:#18354f}
-.qa-rec-modal::backdrop{background:#172b42a8}
-.qa-rec-modal header{padding:13px 16px;background:#102b4c;color:#fff;font-weight:700}
-.qa-rec-modal form{padding:14px 16px;display:grid;gap:10px}
-.qa-rec-modal label{display:grid;gap:4px;font-size:12px;font-weight:700}
-.qa-rec-modal input,.qa-rec-modal textarea{width:100%;padding:8px;border:1px solid #bac9d9;border-radius:6px;font:inherit}
-.qa-rec-modal p{font-size:13px;margin:0}
-.qa-rec-modal footer{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap}
+html.qa-rec-abierto,body.qa-rec-abierto{overflow:hidden!important;overscroll-behavior:none!important}
+.qa-rec-modal{position:fixed!important;inset:auto!important;top:var(--qa-rec-top,50%)!important;left:var(--qa-rec-left,50%)!important;transform:translate(-50%,-50%)!important;margin:0!important;box-sizing:border-box!important;width:min(520px,var(--qa-rec-width,94vw))!important;max-width:var(--qa-rec-width,94vw)!important;max-height:var(--qa-rec-height,calc(100vh - 20px))!important;border:1px solid #d7e0eb!important;border-radius:12px!important;padding:0!important;overflow:hidden!important;box-shadow:0 15px 60px #0005;color:#18354f;background:#fff!important}
+.qa-rec-modal:not([open]){display:none!important}
+.qa-rec-modal[open]{display:flex!important;flex-direction:column!important}
+.qa-rec-modal::backdrop{background:#172b42b8;touch-action:none}
+.qa-rec-modal .qa-rec-title{flex:0 0 auto;position:static!important;background:#102b4c!important;color:#fff!important;padding:11px 14px!important;font-size:15px;font-weight:700;line-height:1.25;outline:none}
+.qa-rec-modal form{display:flex!important;flex-direction:column!important;flex:1 1 auto;min-height:0!important;overflow:hidden!important;margin:0!important;padding:0!important;width:100%!important}
+.qa-rec-modal .qa-rec-content{display:flex;flex-direction:column;gap:10px;flex:1 1 auto;min-height:0;overflow-y:auto!important;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:12px 14px;scroll-padding:8px}
+.qa-rec-modal .qa-rec-content>*{flex-shrink:0;min-width:0}
+.qa-rec-modal label{display:grid;gap:4px;font-size:13px;font-weight:700;color:#18354f!important}
+.qa-rec-modal input:not([type=checkbox]):not([type=radio]),.qa-rec-modal textarea{box-sizing:border-box!important;width:100%!important;min-width:0!important;padding:8px!important;font:inherit;font-size:16px!important;border:1px solid #bac9d9!important;border-radius:7px!important;background:#fff!important;color:#18354f!important}
+.qa-rec-modal textarea{min-height:66px!important;max-height:145px!important;resize:vertical!important;overflow-y:auto!important}
+.qa-rec-modal p{font-size:13px;line-height:1.4;margin:0!important;color:#18354f!important;overflow-wrap:anywhere}
+.qa-rec-modal .qa-rec-error{color:#a10a04!important}
+.qa-rec-modal .qa-rec-error:empty{display:none!important}
+.qa-rec-modal .qa-rec-actions{display:flex!important;align-items:stretch;justify-content:flex-end;flex-wrap:wrap;flex:0 0 auto;gap:8px;padding:10px 14px max(10px,env(safe-area-inset-bottom,0px))!important;box-sizing:border-box;background:#f5f8fc!important;border-top:1px solid #dce5ef;position:relative!important;z-index:1}
+.qa-rec-modal .qa-rec-actions .btn{box-sizing:border-box!important;min-height:44px!important;height:auto!important;white-space:normal!important;padding:8px 12px!important;line-height:1.22!important;text-align:center!important;overflow-wrap:anywhere;font-size:13px!important}
+.qa-rec-modal [data-cancel]{background:#e5edf6!important;border:1px solid #bdccdd!important;color:#18354f!important}
+.qa-rec-modal [data-confirmar]{background:#a10a04!important;color:#fff!important;border-color:#a10a04!important}
+.qa-rec-alertas .qa-rec-actions{justify-content:space-between}
+@media(max-width:600px){
+ .qa-rec-modal .qa-rec-title{font-size:14px;padding:9px 12px!important}
+ .qa-rec-modal .qa-rec-content{padding:10px 12px;gap:8px}
+ .qa-rec-modal .qa-rec-actions{display:grid!important;grid-template-columns:minmax(72px,.75fr) minmax(0,1.65fr);gap:6px;padding:8px 10px!important}
+ .qa-rec-modal .qa-rec-actions .btn{width:100%!important;min-width:0!important;min-height:44px!important;padding:7px 6px!important;font-size:12px!important}
+ .qa-rec-modal .qa-rec-actions .btn:only-child{grid-column:1/-1}
+}
 @media(max-width:600px){.qa-cierre-opciones{grid-template-columns:1fr}.qa-cierre-opciones .btn{width:100%}.qa-unidad-acciones .qa-workflow-buttons{width:100%}.qa-workflow-buttons .btn{flex:1}.qa-historial .qa-history-photos img{width:88px;height:75px}}
 </style>
 
