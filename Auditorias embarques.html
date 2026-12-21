@@ -6924,15 +6924,16 @@ body.qa-dialog-open{
 </main>
 
 <main class="wrap hidden smo-modern-view" id="vistaAuditoria"><div class="smo-view-hero"><div><span class="smo-view-eyebrow">INSPECCIÓN OPERATIVA · QA SMO</span><h3>Control de auditoría de embarque</h3><p>Verifica las condiciones de la unidad, la mercancía y los requerimientos especiales antes del cierre.</p></div><div class="smo-view-hero-side"><span>01 · Datos</span><span>02 · Inspección</span><span>03 · Cierre</span></div></div>
-  <div class="audit-toolbar"><button class="btn btn-secondary btn-small" onclick="irVista('continuar')">← Volver</button><span id="estadoGuardado" class="qa-guardado-estado">Borrador local</span><span class="spacer"></span><button class="btn btn-primary btn-small" onclick="guardarAvanceManual()">Guardar avance</button></div>
+  <div class="audit-toolbar"><button class="btn btn-secondary btn-small" onclick="volverDeRecorrido()">← Volver</button><span id="estadoGuardado" class="qa-guardado-estado">Borrador local</span><span class="spacer"></span><button id="btnGuardarRecorrido" class="btn btn-primary btn-small" onclick="guardarAvanceManual()">Guardar avance</button></div>
+  <section id="flujoAuditoria" class="card qa-flujo" aria-live="polite"></section>
   <section class="card">
     <div class="card-head"><h2><span class="section-number">01</span> Datos generales</h2></div>
     <div class="card-body"><div class="data-grid" id="datosGenerales"></div><div class="data-grid" id="datosOperativos"></div></div>
   </section>
   <section id="loggerEvidencias" class="card photo-section hidden" aria-label="Evidencias obligatorias de Data Logger"></section>
   <section class="card">
-    <div class="card-head"><h2><span class="section-number">02</span> Auditoría de unidad</h2><small>15 puntos · inspección interior previa a carga</small></div>
-    <div class="card-body"><div id="checkUnidadProgreso" class="check-progress" aria-live="polite"></div><div id="checkUnidad" class="check-grid"></div><div id="fumigacionCampos" class="data-grid" style="margin-top:12px"></div><div class="alert alert-info" style="margin:12px 0"><b>Alertas de calidad de unidad</b><div id="alertasUnidadEstado" aria-live="polite"></div><button id="btnAlertasUnidad" type="button" class="btn btn-primary btn-small" style="margin-top:8px" onclick="alertasDuranteTurno()">Generar todas las alertas pendientes</button><div>Sin finalizar el embarque.</div></div>
+    <div class="card-head"><h2><span class="section-number">02</span> Auditoría de unidad</h2><small id="unidadIntentoLabel">Inspección de la caja física</small></div>
+    <div class="card-body"><div id="checkUnidadProgreso" class="check-progress" aria-live="polite"></div><div id="checkUnidad" class="check-grid"></div><div id="fumigacionCampos" class="data-grid" style="margin-top:12px"></div><div class="qa-unidad-acciones"><div><b>Alertas de transporte</b><div id="alertasUnidadEstado" aria-live="polite"></div></div><div class="qa-workflow-buttons"><button id="btnAlertasUnidad" type="button" class="btn btn-secondary btn-small" onclick="alertasDuranteTurno()">Generar pendientes</button><button id="btnRechazarUnidad" type="button" class="btn btn-small qa-reject" onclick="rechazarUnidad()">Rechazar esta unidad</button></div><small>Rechazar registra las alertas pendientes y guarda la inspección. El embarque permanece abierto para el reemplazo.</small></div>
       <div class="photo-section"><div class="photo-head"><b>Evidencia fotográfica de unidad</b><button class="btn btn-secondary btn-small" onclick="abrirCamara('unidad')">＋ Tomar fotografía</button></div><div id="fotosUnidad" class="photo-grid"></div></div>
     </div>
   </section>
@@ -6955,7 +6956,7 @@ body.qa-dialog-open{
     <div class="card-body">
       <div class="field"><label for="observacionesFinales">Observaciones finales</label><textarea id="observacionesFinales" rows="3" oninput="cambioCampo('observacionesFinales',this.value)"></textarea></div>
       <div class="field"><label>Resultado estimado</label><div id="resultadoEstimado" class="result-banner">Pendiente de cierre</div></div>
-      <div id="continuidadInfo" class="field"></div><div class="action-row"><button class="btn btn-secondary" onclick="alertasDuranteTurno()">Generar alertas</button><button class="btn btn-secondary" onclick="accionContinuidad('CANCELADA')">Cancelar auditoría</button><button class="btn btn-primary" onclick="finalizarAuditoria()">Finalizar recorrido</button><button class="btn btn-primary" onclick="finalizarAuditoria(true)">Finalizar embarque</button></div>
+      <div id="continuidadInfo" class="field"></div><div id="accionesRecorrido" class="qa-cierre-opciones"><div><button class="btn btn-primary" onclick="finalizarAuditoria()">Terminar mi recorrido</button><small>Guarda y bloquea mi revisión; otro analista puede iniciar la suya.</small></div><div><button class="btn btn-secondary" onclick="finalizarAuditoria(true)">Cerrar embarque definitivamente</button><small>Solo cuando no quedan revisiones pendientes, aunque la carga sea menor al 100%.</small></div></div>
     </div>
   </section>
 </main>
@@ -7253,7 +7254,7 @@ function relacionarArchivos(){
     if(k.exact&&!exactIndex.has(k.exact))exactIndex.set(k.exact,r);
     if(k.flex&&!flexIndex.has(k.flex))flexIndex.set(k.flex,r);
   });
-  unidades=patioRows.filter(p=>String(p["YARD LOCATION"]??"").trim().toUpperCase().startsWith("DOOR")&&Number(String(p["YARD LOCATION"]).match(/DOOR\\s*0*(\\d+)/i)?.[1]||0)<99).map(p=>{
+  unidades=patioRows.filter(p=>!p["FUERA DE LISTADO"]&&String(p["YARD LOCATION"]??"").trim().toUpperCase().startsWith("DOOR")&&Number(String(p["YARD LOCATION"]).match(/DOOR\\s*0*(\\d+)/i)?.[1]||0)<99).map(p=>{
     const k=normalizarClaveCruce(p["CARRIER MOVE ID"]);
     return {patio:p,prioridad:exactIndex.get(k.exact)||flexIndex.get(k.flex)||null};
   });
@@ -7282,7 +7283,7 @@ function preguntasAplicables(items,section,datos){
   return tipo==="GRANEL"||tipo==="SLIP SHEET"?items.filter(x=>!exclusivas.includes(x)):items;
 }
 function guardarSerieLogger(k,v){
-  if(!audit||audit.estado==="FINALIZADA")return;
+  if(!recorridoEditable())return;
   audit.datos[k]=v;scheduleSave();
 }
 function renderLogger(){
@@ -7299,37 +7300,43 @@ function aplicarOperacion(){
 }
 function cambiarOperacion(v){if(audit.datos.phc_code!=="SÍ"||audit.estado==="FINALIZADA")return;audit.datos.operacion_envio=v;aplicarOperacion();renderDatosOperativos();renderLogger();scheduleSave();}
 function renderDatosOperativos(){
-  aplicarOperacion();
+  if(recorridoEditable())aplicarOperacion();
   const opciones=(val,values)=>'<option value="">Seleccionar</option>'+values.map(v=>'<option value="'+v+'"'+(val===v?' selected':'')+'>'+v+'</option>').join("");
   $("datosOperativos").innerHTML=[["TIPO FÍSICO","tipo_fisico"],["PHC CODE","phc_code"],["DATA LOGGER","data_logger"],["PORCENTAJE DE CARGA","porcentaje_carga"]].map(([l,k])=>\`<div class="data-tile"><span>\${l}</span><b>\${esc(audit.datos[k]||"Sin dato")}</b></div>\`).join("");
 }
 
-async function actualizarEstadosPuertas(){try{const estados=new Map();for(let offset=0;;offset+=1000){const {data,error}=await sb.from(TABLE).select("id,estado,datos").in("estado",["BORRADOR","EN PROCESO","PENDIENTE DE CONTINUIDAD","FINALIZADA","CIERRE PARCIAL"]).order("updated_at",{ascending:false}).order("id").range(offset,offset+999);if(error)throw error;for(const row of data||[]){const k=normalizarClaveCruce(row.datos?.unidad).flex;if(k&&!estados.has(k))estados.set(k,estadoRecorrido(row));}if((data||[]).length<1000)break;}for(const x of unidades)x.estadoAudit=estados.get(normalizarClaveCruce(x.patio["CARRIER MOVE ID"]).flex)||"PENDIENTE";unidades=unidades.filter(x=>!x.patio["FUERA DE LISTADO"]&&!["FINALIZADA","CERRADO EN SISTEMA"].includes(x.estadoAudit));$("contadorPuertas").textContent=\`Unidades en puertas: \${unidades.length} · Auditorías en proceso: \${unidades.filter(x=>["BORRADOR","EN PROCESO","PENDIENTE DE CONTINUIDAD"].includes(x.estadoAudit)).length}\`;filtrarUnidades();}catch(e){$("contadorPuertas").textContent="No se pudo consultar el estado de las auditorías.";}}
+async function actualizarEstadosPuertas(){try{const estados=new Map();for(let offset=0;;offset+=1000){const {data,error}=await sb.from(TABLE).select("id,estado,datos").in("estado",["BORRADOR","EN PROCESO","PENDIENTE DE CONTINUIDAD","FINALIZADA","CIERRE PARCIAL"]).order("updated_at",{ascending:false}).order("id").range(offset,offset+999);if(error)throw error;for(const row of data||[]){const k=normalizarClaveCruce(row.datos?.unidad).flex;if(k&&!estados.has(k))estados.set(k,estadoRecorrido(row));}if((data||[]).length<1000)break;}for(const x of unidades)x.estadoAudit=estados.get(normalizarClaveCruce(x.patio["CARRIER MOVE ID"]).flex)||"PENDIENTE";unidades=unidades.filter(x=>!x.patio["FUERA DE LISTADO"]);$("contadorPuertas").textContent=\`Unidades en puertas: \${unidades.length} · Auditorías en proceso: \${unidades.filter(x=>["BORRADOR","EN PROCESO","PENDIENTE DE CONTINUIDAD","PENDIENTE DE RECORRIDO","ESPERA DE REEMPLAZO"].includes(x.estadoAudit)).length}\`;filtrarUnidades();}catch(e){$("contadorPuertas").textContent="No se pudo consultar el estado de las auditorías.";}}
 function renderUnidades(rows){rows=[...rows].sort((a,b)=>{const get=x=>String(x.patio["YARD LOCATION"]||"");return get(a).localeCompare(get(b),"es",{numeric:true,sensitivity:"base"});});$("listaUnidades").innerHTML=rows.map((x)=>\`<button class="unit-row unit-row-grid" onclick="iniciarAuditoria(\${unidades.indexOf(x)})"><span><b>\${esc(x.patio["YARD LOCATION"]||"—")}</b></span><span><b>\${esc(x.patio["CARRIER MOVE ID"]||"—")}</b></span><span>\${esc(x.prioridad?.CLIENTE||"Pendiente de prioridades")}<br><b style="color:\${x.estadoAudit==='FINALIZADA'?'#167344':'#925400'}">\${esc(x.estadoAudit||"ESTADO POR CONSULTAR")}</b>\${x.patio["FUERA DE LISTADO"]?" · Fuera del último archivo Puertas":""} \${datosPrioridad(x.prioridad).data_logger==="SÍ"?" · REQUIERE DATA LOGGER":""} · Carga: \${esc(x.patio["PERCENT LOADED"]||"Sin dato")} · \${esc(datosPrioridad(x.prioridad).tipo_fisico)}</span></button>\`).join("")||'<div class="muted">No hay puertas DOOR para mostrar.</div>';}
 async function iniciarAuditoria(i){
  try{await cerrarPorInactividad();}catch(e){toast("No se pudo verificar inactividad: "+e.message);return;} 
   const x=unidades[i];if(!x)return;
+  if(["FINALIZADA","CERRADO EN SISTEMA"].includes(x.estadoAudit)){toast("Embarque cerrado. Consulta Reportes.");if(PortalAuth.canViewReports())irVista("reportes");return;}
+  if(!await prepararCambioAuditoria())return;
   if(!x.prioridad)toast("Puedes comenzar la auditoría. Los datos de Prioridades se completarán cuando llegue el archivo.");
   const p=x.prioridad||{};
   if(!navigator.onLine){toast("Para iniciar una auditoría nueva se necesita conexión. Puedes continuar un borrador local.");return;}
   const ueKey=normalizarClaveCruce(x.patio["CARRIER MOVE ID"]).flex;
-  const locales=await listarBorradoresLocales().catch(()=>[]);const local=locales.find(r=>normalizarClaveCruce(r.datos?.unidad).flex===ueKey);if(local){await abrirBorradorLocal(local.id);return;}
+  const locales=await listarBorradoresLocales().catch(()=>[]);const local=locales.find(r=>normalizarClaveCruce(r.datos?.unidad).flex===ueKey);if(local){await abrirBorradorLocal(local.id,true);return;}
   try{const {data,error}=await sb.from(TABLE).select("id,estado,datos").in("estado",["BORRADOR","EN PROCESO","PENDIENTE DE CONTINUIDAD","FINALIZADA","CIERRE PARCIAL"]).order("updated_at",{ascending:false}).limit(5000);if(error)throw error;const existente=(data||[]).find(r=>normalizarClaveCruce(r.datos?.unidad).flex===ueKey);if(existente){if(["FINALIZADA","CERRADO EN SISTEMA"].includes(estadoRecorrido(existente))){toast("Embarque cerrado. Consulta Reportes.");return;}toast("Esta UE ya tiene una auditoría abierta. Se abrirá el registro existente.");await abrirAuditoria(existente.id);return;}}catch(e){toast("No se pudo verificar si esta UE ya fue auditada. Intenta de nuevo.");return;}
   audit={id:uid(),estado:"BORRADOR",created_at:new Date().toISOString(),auditor:userName(),datos:{
     cortina:x.patio["YARD LOCATION"]||"",unidad:x.patio["CARRIER MOVE ID"]||"",
     omp:p.OMP||"",tipo:p["TIPO DE EMBARQUE"]||p.SHIPMENT||"",
     cliente:p.CLIENTE||"",carrier:p.CARRIER||"",carrier_id:x.patio["CARRIER ID"]||"",
     ue:p.UE||x.patio["CARRIER MOVE ID"]||"",porcentaje_carga:x.patio["PERCENT LOADED"]||"",teorica:p.TEORICA||"",linea:p.LINEA||"",columna_j:p.COLUMNA_J||"",granel_flag:p.GRANEL_FLAG||p.DATO_PDF||"",
-    eco:x.patio["TRAILER NUMBER"]||"",...datosPrioridad(x.prioridad)
+    eco:x.patio["TRAILER NUMBER"]||"",intento_unidad:1,recorrido_id:uid(),flujo_recorrido:"EN CURSO",estado_unidad:"EN REVISIÓN",inicio_recorrido:new Date().toISOString(),...datosPrioridad(x.prioridad)
   },unidad:{},embarque:{},requisitos:{},aditamentos:{},hallazgos:[],fotos:{unidad:[],embarque:[]},observaciones:""};
   registrarParticipacion();renderAudit();irVista("auditoria");
   if(!x.prioridad)toast("Auditoría iniciada sin lista de prioridades; puedes guardar los avances.");
   consultarRequisitos();scheduleSave();
 }
 function sincronizarDatosAuditoriaConExcel(){
-  if(!audit)return false;
-  const patio=patioRows.find(p=>normalizarClaveCruce(p["CARRIER MOVE ID"]).flex===normalizarClaveCruce(audit.datos.unidad).flex);
-  if(patio)audit.datos.porcentaje_carga=patio["PERCENT LOADED"]||"";
+  if(!recorridoEditable())return false;
+  const patio=patioActual(audit);
+  if(patio&&(!audit.datos.eco||!patio["TRAILER NUMBER"]||ecoIgual(patio["TRAILER NUMBER"],audit.datos.eco))){
+    audit.datos.porcentaje_carga=patio["PERCENT LOADED"]||"";
+    audit.datos.cortina=patio["YARD LOCATION"]||audit.datos.cortina;
+    if(!audit.datos.eco)audit.datos.eco=patio["TRAILER NUMBER"]||"";
+  }
   if(!prioridadRows.length)return false;
   const claves=[audit.datos?.ue,audit.datos?.unidad].map(v=>normalizarClaveCruce(v).flex).filter(Boolean);
   const nuevo=prioridadRows.find(r=>[r.UE,r.SHIPMENT,r.CARRIER].some(v=>claves.includes(normalizarClaveCruce(v).flex)));
@@ -7338,7 +7345,7 @@ function sincronizarDatosAuditoriaConExcel(){
     ue:nuevo.UE||audit.datos.ue||"",
     cliente:nuevo.CLIENTE||"",omp:nuevo.OMP||"",
     tipo:nuevo["TIPO DE EMBARQUE"]||nuevo.SHIPMENT||"",
-    linea:nuevo.LINEA||"",teorica:nuevo.TEORICA||"",
+    linea:audit.datos.linea_reemplazo?audit.datos.linea:nuevo.LINEA||"",teorica:nuevo.TEORICA||"",
     columna_j:nuevo.COLUMNA_J||"",granel_flag:nuevo.GRANEL_FLAG||"",...datosPrioridad(nuevo)
   });
   return true;
@@ -7349,6 +7356,7 @@ function renderFumigacion(){
   $("fumigacionCampos").innerHTML=\`<div class="field"><label for="certFumigacion">¿La unidad cuenta con certificado de fumigación?</label><select id="certFumigacion" onchange="cambiarFumigacion('certificado_fumigacion',this.value)">\${opciones(d.certificado_fumigacion,["SÍ","NO","NO REQUIERE"])}</select></div><div class="field"><label for="vigFumigacion">¿El certificado de fumigación está vigente?</label><select id="vigFumigacion" \${d.certificado_fumigacion!=="SÍ"?"disabled":""} onchange="cambiarFumigacion('vigencia_fumigacion',this.value)">\${opciones(d.certificado_fumigacion==="NO REQUIERE"?"NO REQUIERE":d.certificado_fumigacion==="NO"?"SIN CERTIFICADO":d.vigencia_fumigacion,d.certificado_fumigacion==="NO REQUIERE"?["NO REQUIERE"]:d.certificado_fumigacion==="NO"?["SIN CERTIFICADO"]:["SÍ","NO"])}</select></div>\`;
 }
 function cambiarFumigacion(k,v){
+  if(!recorridoEditable())return;
   audit.datos[k]=v;
   if(k==="certificado_fumigacion")audit.datos.vigencia_fumigacion=v==="NO REQUIERE"?"NO REQUIERE":v==="NO"?"SIN CERTIFICADO":"";
   renderFumigacion();renderChecks("checkUnidad",CHECK_UNIDAD,"unidad");scheduleSave();
@@ -7356,18 +7364,18 @@ function cambiarFumigacion(k,v){
 function renderAudit(){
   renderFumigacion();renderDatosOperativos();renderContinuidad();
   $("datosGenerales").innerHTML=[["CORTINA","cortina"],["UE","ue"],["OMP","omp"],["TEÓRICA","teorica"],["TIPO DE EMBARQUE","tipo"],["CLIENTE","cliente"],["LÍNEA DE TRANSPORTE","linea"],["ECO DE CAJA","eco"]].map(([l,k])=>\`<div class="data-tile"><span>\${l}</span><b>\${esc(audit.datos[k]||"—")}</b></div>\`).join("");
-  renderChecks("checkUnidad",CHECK_UNIDAD,"unidad");renderChecks("checkEmbarque",CHECK_EMBARQUE,"embarque");renderPhotos();renderHallazgos();bloquearUnidadRecorrido();$("observacionesFinales").value=audit.observaciones||"";updateResult();
+  renderChecks("checkUnidad",CHECK_UNIDAD,"unidad");renderChecks("checkEmbarque",CHECK_EMBARQUE,"embarque");renderPhotos();renderHallazgos();$("observacionesFinales").value=audit.observaciones||"";renderRequisitos();updateResult();bloquearUnidadRecorrido();
 }
 function renderChecks(id,items,section){
   items=preguntasAplicables(items,section,audit.datos);
   if(section==="embarque")$("embarqueTipoChecklist").textContent=items.length+" puntos · "+(audit.datos.tipo_fisico||"POR CONFIRMAR");
   const completed=items.filter(name=>audit[section]?.[name]?.respuesta).length;
   const progress=document.getElementById(id+"Progreso");
-  if(section==="unidad"){const pendientes=alertasPendientes().length;const registradas=(audit.datos.resultados_alertas||[]).filter(n=>n.folio).length;$("alertasUnidadEstado").textContent=pendientes+" pendientes · "+registradas+" registradas";$("btnAlertasUnidad").disabled=!pendientes;}
+  if(section==="unidad"){const pendientes=alertasPendientes().length;const registradas=(audit.datos.resultados_alertas||[]).filter(n=>n.folio).length;$("alertasUnidadEstado").textContent=pendientes+" pendientes · "+registradas+" registradas";$("btnAlertasUnidad").disabled=!pendientes||!recorridoEditable();}
   if(progress)progress.textContent=\`\${completed} de \${items.length} revisados\`;
   $(id).innerHTML=items.map((name,index)=>{
     const d=audit[section][name]||{respuesta:"",observaciones:""};
-    const h=d.respuesta==="NO CUMPLE"?asegurarHallazgoCheck(section,name):audit.hallazgos.find(x=>x.origen===section+":"+name);
+    const h=d.respuesta==="NO CUMPLE"&&recorridoEditable()?asegurarHallazgoCheck(section,name):audit.hallazgos.find(x=>x.origen===section+":"+name);
     const hallazgoInline=h?\`<div class="hallazgo-inline" data-hallazgo-id="\${h.id}" style="padding:8px;margin-top:6px">
       <div class="photo-head"><b>Evidencia fotográfica</b><button type="button" class="btn btn-secondary btn-small" onclick="abrirCamara('hallazgo:\${h.id}')">＋ Cámara</button></div>
       <div class="photo-grid">\${(h.fotos||[]).map((ph,j)=>\`<div class="photo-thumb"><img src="\${ph.data||ph.url||""}" alt="Evidencia del hallazgo"><span class="qa-photo-status">\${ph.url?"Subida":"Pendiente de sincronizar"}</span><button type="button" onclick="eliminarFotoHallazgo('\${h.id}',\${j})">×</button></div>\`).join("")}</div>
@@ -7384,12 +7392,14 @@ function asegurarHallazgoCheck(section,name){
   if(!h.descripcion||h.descripcion_automatica){h.descripcion=(TITULOS_DESVIACION[name]||name)+(d.observaciones?" · "+d.observaciones:"");h.descripcion_automatica=true;}
   return h;
 }
-function setCheckObservation(section,name,value){audit[section][name]=audit[section][name]||{};audit[section][name].observaciones=value;if(audit[section][name].respuesta==="NO CUMPLE")asegurarHallazgoCheck(section,name);renderHallazgos();scheduleSave();}
+function setCheckObservation(section,name,value){if(!recorridoEditable())return;audit[section][name]=audit[section][name]||{};audit[section][name].observaciones=value;if(audit[section][name].respuesta==="NO CUMPLE")asegurarHallazgoCheck(section,name);renderHallazgos();scheduleSave();}
 async function setCheck(section,name,key,value){
-  const d=audit[section][name]||{};const h=audit.hallazgos.find(x=>x.origen===section+":"+name);
+  if(!recorridoEditable())return;
+  const actual=audit;const d=audit[section][name]||{};const h=audit.hallazgos.find(x=>x.origen===section+":"+name);
   if(d.respuesta==="NO CUMPLE"&&value!=="NO CUMPLE"&&h){
     if(section==="unidad"&&alertaRegistrada(name)){toast("La alerta ya fue registrada. Conserva el incumplimiento y documenta la corrección en observaciones.");renderChecks("checkUnidad",CHECK_UNIDAD,"unidad");return;}
     if(!await qaDialog({title:"Cambiar respuesta",message:"Se retirará el hallazgo y sus evidencias del recorrido actual.",danger:true})){renderChecks(section==="unidad"?"checkUnidad":"checkEmbarque",section==="unidad"?CHECK_UNIDAD:CHECK_EMBARQUE,section);return;}
+    if(audit!==actual||!recorridoEditable())return;
     audit.hallazgos=audit.hallazgos.filter(x=>x.id!==h.id);
   }
   audit[section][name]=d;d[key]=value;d.verificado_por=userName();d.fecha_verificacion=new Date().toISOString();
@@ -7397,12 +7407,12 @@ async function setCheck(section,name,key,value){
   renderChecks(section==="unidad"?"checkUnidad":"checkEmbarque",section==="unidad"?CHECK_UNIDAD:CHECK_EMBARQUE,section);renderHallazgos();updateResult();scheduleSave();
 }
 function renderPhotos(){renderLogger();bloquearUnidadRecorrido();["unidad","embarque"].forEach(k=>{$("fotos"+(k==="unidad"?"Unidad":"Embarque")).innerHTML=(audit.fotos[k]||[]).map((p,i)=>\`<div class="photo-thumb"><img src="\${p.data||p.url||""}" alt="Evidencia"><span class="qa-photo-status">\${p.url?"Subida":"Pendiente de sincronizar"}</span><button onclick="eliminarFoto('\${k}',\${i})">×</button></div>\`).join("")||'<span class="muted">Sin fotografías (opcional).</span>';});}
-function abrirCamara(target){cameraTarget=target;facing="environment";iniciarStream();}
+function abrirCamara(target){if(!recorridoEditable())return;cameraTarget=target;facing="environment";iniciarStream();}
 async function iniciarStream(){try{stream?.getTracks().forEach(t=>t.stop());stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facing},width:{ideal:3840},height:{ideal:2160}},audio:false});$("cameraVideo").srcObject=stream;$("cameraOverlay").classList.add("show");$("cameraError").textContent="";}catch(e){$("cameraError").textContent="No fue posible abrir la cámara. Verifica permisos y usa HTTPS.";}}
 async function cambiarCamara(){facing=facing==="environment"?"user":"environment";await iniciarStream();}
-function capturarFoto(){if(LOGGER_FOTOS[cameraTarget]&&(audit.fotos[cameraTarget]||[]).length){toast("Elimina la fotografía anterior para sustituirla.");return;}if(cameraTarget.startsWith("hallazgo:")){const h=audit?.hallazgos?.find(x=>x.id===cameraTarget.split(":")[1]);if((h?.fotos||[]).length>=4){toast("Máximo 4 fotografías por hallazgo.");return;}}const v=$("cameraVideo");if(!v.videoWidth)return;const c=document.createElement("canvas");const scale=Math.min(1,3200/Math.max(v.videoWidth,v.videoHeight));c.width=Math.round(v.videoWidth*scale);c.height=Math.round(v.videoHeight*scale);c.getContext("2d").drawImage(v,0,0,c.width,c.height);const data=c.toDataURL("image/jpeg",.96);if(cameraTarget.startsWith("hallazgo:")){const id=cameraTarget.split(":")[1];const h=audit.hallazgos.find(x=>x.id===id);if(h){h.fotos=h.fotos||[];h.fotos.push({data,nombre:\`hallazgo_\${Date.now()}.jpg\`});renderHallazgos();renderChecks("checkUnidad",CHECK_UNIDAD,"unidad");renderChecks("checkEmbarque",CHECK_EMBARQUE,"embarque");}}else{(audit.fotos[cameraTarget]||=[]).push({data,nombre:\`\${cameraTarget}_\${Date.now()}.jpg\`});renderPhotos();}cerrarCamara();toast("Foto capturada · pendiente de sincronizar");scheduleSave();}
+function capturarFoto(){if(!recorridoEditable()){cerrarCamara();return;}if(LOGGER_FOTOS[cameraTarget]&&(audit.fotos[cameraTarget]||[]).length){toast("Elimina la fotografía anterior para sustituirla.");return;}if(cameraTarget.startsWith("hallazgo:")){const h=audit?.hallazgos?.find(x=>x.id===cameraTarget.split(":")[1]);if((h?.fotos||[]).length>=4){toast("Máximo 4 fotografías por hallazgo.");return;}}const v=$("cameraVideo");if(!v.videoWidth)return;const c=document.createElement("canvas");const scale=Math.min(1,3200/Math.max(v.videoWidth,v.videoHeight));c.width=Math.round(v.videoWidth*scale);c.height=Math.round(v.videoHeight*scale);c.getContext("2d").drawImage(v,0,0,c.width,c.height);const data=c.toDataURL("image/jpeg",.96);if(cameraTarget.startsWith("hallazgo:")){const id=cameraTarget.split(":")[1];const h=audit.hallazgos.find(x=>x.id===id);if(h){h.fotos=h.fotos||[];h.fotos.push({data,nombre:\`hallazgo_\${Date.now()}.jpg\`});renderHallazgos();renderChecks("checkUnidad",CHECK_UNIDAD,"unidad");renderChecks("checkEmbarque",CHECK_EMBARQUE,"embarque");}}else{(audit.fotos[cameraTarget]||=[]).push({data,nombre:\`\${cameraTarget}_\${Date.now()}.jpg\`});renderPhotos();}cerrarCamara();toast("Foto capturada · pendiente de sincronizar");scheduleSave();}
 function cerrarCamara(){$("cameraOverlay").classList.remove("show");stream?.getTracks().forEach(t=>t.stop());stream=null;}
-function eliminarFoto(k,i){audit.fotos[k].splice(i,1);renderPhotos();scheduleSave();}
+function eliminarFoto(k,i){if(!recorridoEditable())return;audit.fotos[k].splice(i,1);renderPhotos();scheduleSave();}
 function separarAlturaTarima(valor){
   const raw=String(valor||"").trim();
   if(!raw)return {altura_maxima:"",tarima:""};
@@ -7476,7 +7486,8 @@ async function obtenerMaestro(cliente,tipo,omp,valorColJ,valorColE){
   return selected?{...selected,origen:esModalColumnaJ(valorColJ)?"MODAL (COLUMNA J)":String(valorColE??"").trim().toUpperCase()==="N"?"GRANEL (COLUMNA E = N)":"GRUPO DE OMP"}:null;
 }
 async function consultarRequisitos(ompManual){
-  if(!audit)return;
+  if(!recorridoEditable())return;
+  const registro=audit;
   sincronizarDatosAuditoriaConExcel();
   const omp=String(ompManual||audit.datos.omp||"").trim();
   
@@ -7484,6 +7495,7 @@ async function consultarRequisitos(ompManual){
   $("requisitosPanel").innerHTML='<div class="muted">Buscando requerimientos…</div>';
   try{
     const rows=await leerCatalogoAuditoria();
+    if(audit!==registro||!recorridoEditable()||cierreAlertasEnCurso)return;
     const j=audit.datos.columna_j||audit.datos.tipo||"";
     const e=audit.datos.granel_flag||"";
     const modal=esModalColumnaJ(j),granel=!modal&&String(e).trim().toUpperCase()==="N";
@@ -7498,6 +7510,7 @@ async function consultarRequisitos(ompManual){
     }
     scheduleSave();
   }catch(e){
+    if(audit!==registro||!recorridoEditable()||cierreAlertasEnCurso)return;
     audit.reqMaestro=null;
     audit.datos.estado_consulta_requisitos="ERROR";
     scheduleSave();
@@ -7506,6 +7519,7 @@ async function consultarRequisitos(ompManual){
     const diag=null;if(diag)diag.textContent="No se pudo completar la consulta. Intenta nuevamente.";
   }
 }
+function cambiarAditamento(nombre,v){if(!recorridoEditable())return;audit.aditamentos[nombre]=v;scheduleSave();}
 function renderRequisitos(){
   const r=audit.reqMaestro;
   if(!r){
@@ -7518,7 +7532,7 @@ function renderRequisitos(){
   $("requisitosEstado").textContent=\`Coincidencia \${r.origen==="MODAL (COLUMNA J)"?"TRANSMODAL global por columna J":r.origen==="GRANEL (COLUMNA E = N)"?"GRANEL global por columna E = N":"por grupo de OMP"}: \${r.cliente==="*"?"todos los clientes":r.cliente}\`;
   $("requisitosPanel").innerHTML=fields.map(x=>\`<div class="data-tile"><span>\${x[0]}</span><b>\${esc(x[1]||"—")}</b></div>\`).join("");
   const adds=Array.isArray(r.aditamentos)?r.aditamentos:dividirAditamentos(r.aditamentos||"");
-  $("checkAditamentos").innerHTML=adds.map(a=>\`<div class="check-item"><div class="check-title">\${esc(a)}</div><div class="choice-row"><label class="choice"><input type="radio" name="add_\${esc(a)}" \${audit.aditamentos[a]==="CUMPLE"?"checked":""} onchange="audit.aditamentos[\${JSON.stringify(a)}]='CUMPLE';scheduleSave()"><span>CUMPLE</span></label><label class="choice"><input type="radio" name="add_\${esc(a)}" \${audit.aditamentos[a]==="NO CUMPLE"?"checked":""} onchange="audit.aditamentos[\${JSON.stringify(a)}]='NO CUMPLE';scheduleSave()"><span>NO CUMPLE</span></label><label class="choice"><input type="radio" name="add_\${esc(a)}" \${audit.aditamentos[a]==="NO APLICA"?"checked":""} onchange="audit.aditamentos[\${JSON.stringify(a)}]='NO APLICA';scheduleSave()"><span>NO APLICA</span></label></div></div>\`).join("");
+  $("checkAditamentos").innerHTML=adds.map(a=>\`<div class="check-item"><div class="check-title">\${esc(a)}</div><div class="choice-row"><label class="choice"><input type="radio" name="add_\${esc(a)}" \${audit.aditamentos[a]==="CUMPLE"?"checked":""} data-aditamento="\${esc(a)}" onchange="cambiarAditamento(this.dataset.aditamento,'CUMPLE')"><span>CUMPLE</span></label><label class="choice"><input type="radio" name="add_\${esc(a)}" \${audit.aditamentos[a]==="NO CUMPLE"?"checked":""} data-aditamento="\${esc(a)}" onchange="cambiarAditamento(this.dataset.aditamento,'NO CUMPLE')"><span>NO CUMPLE</span></label><label class="choice"><input type="radio" name="add_\${esc(a)}" \${audit.aditamentos[a]==="NO APLICA"?"checked":""} data-aditamento="\${esc(a)}" onchange="cambiarAditamento(this.dataset.aditamento,'NO APLICA')"><span>NO APLICA</span></label></div></div>\`).join("");
 }
 function claveCatalogo(tipo,token){return "CATALOGO|"+encodeURIComponent(String(tipo||"").trim())+"|"+encodeURIComponent(String(token||uid()));}
 let papeletaSeleccionada=null;
@@ -7889,14 +7903,14 @@ async function eliminarRequisito(id,cliente){
 }
 function valorColumnaImportacion(row,map,names){for(const n of names){const key=normalizarHeader(n);if(map[key]!==undefined)return row[map[key]]??"";}return "";}
 function hallazgoDesdeCheck(section,name){
-  if(!audit)return;
+  if(!recorridoEditable())return;
   let h=audit.hallazgos.find(x=>x.origen===section+":"+name);
   if(!h){h={id:uid(),origen:section+":"+name,clasificacion:"",descripcion:audit[section][name]?.observaciones||"",fotos:[]};audit.hallazgos.push(h);}
   renderChecks(section==="unidad"?"checkUnidad":"checkEmbarque",section==="unidad"?CHECK_UNIDAD:CHECK_EMBARQUE,section);
   renderHallazgos();scheduleSave();
   const field=document.querySelector(\`[data-hallazgo-id="\${h.id}"] textarea\`);if(field)field.focus();
 }
-function agregarHallazgo(){audit.hallazgos.push({id:uid(),origen:"MANUAL",clasificacion:"",descripcion:"",fotos:[]});renderHallazgos();scheduleSave();}
+function agregarHallazgo(){if(!recorridoEditable())return;audit.hallazgos.push({id:uid(),origen:"MANUAL",clasificacion:"",descripcion:"",fotos:[]});renderHallazgos();scheduleSave();}
 function renderHallazgos(){
   const box=$("hallazgosLista");
   if(!box||!audit)return;
@@ -7919,11 +7933,11 @@ function irHallazgoChecklist(id){
   if(target){target.scrollIntoView({behavior:"smooth",block:"center"});target.classList.add("hallazgo-destacado");setTimeout(()=>target.classList.remove("hallazgo-destacado"),1800);}
 }
 
-function confirmarSeveridad(id,v){if(!v)return;const h=audit.hallazgos.find(x=>x.id===id);if(h){h.clasificacion=v;h.clasificacion_provisional=false;renderHallazgos();updateResult();scheduleSave();}}
-function actualizarHallazgo(id,k,v){const h=audit.hallazgos.find(x=>x.id===id);if(h){h[k]=v;scheduleSave();}}
-function eliminarHallazgo(id){const h=audit.hallazgos.find(x=>x.id===id);audit.hallazgos=audit.hallazgos.filter(x=>x.id!==id);if(h?.origen&&h.origen!=="MANUAL"){const [section,name]=h.origen.split(":");renderChecks(section==="unidad"?"checkUnidad":"checkEmbarque",section==="unidad"?CHECK_UNIDAD:CHECK_EMBARQUE,section);}renderHallazgos();scheduleSave();}
-function eliminarFotoHallazgo(id,i){const h=audit.hallazgos.find(x=>x.id===id);h.fotos.splice(i,1);renderHallazgos();renderChecks("checkUnidad",CHECK_UNIDAD,"unidad");renderChecks("checkEmbarque",CHECK_EMBARQUE,"embarque");scheduleSave();}
-function cambioCampo(k,v){audit.observaciones=v;scheduleSave();}
+function confirmarSeveridad(id,v){if(!recorridoEditable()||!v)return;const h=audit.hallazgos.find(x=>x.id===id);if(h){h.clasificacion=v;h.clasificacion_provisional=false;renderHallazgos();updateResult();scheduleSave();}}
+function actualizarHallazgo(id,k,v){if(!recorridoEditable())return;const h=audit.hallazgos.find(x=>x.id===id);if(h){h[k]=v;scheduleSave();}}
+function eliminarHallazgo(id){if(!recorridoEditable())return;const h=audit.hallazgos.find(x=>x.id===id);audit.hallazgos=audit.hallazgos.filter(x=>x.id!==id);if(h?.origen&&h.origen!=="MANUAL"){const [section,name]=h.origen.split(":");renderChecks(section==="unidad"?"checkUnidad":"checkEmbarque",section==="unidad"?CHECK_UNIDAD:CHECK_EMBARQUE,section);}renderHallazgos();scheduleSave();}
+function eliminarFotoHallazgo(id,i){if(!recorridoEditable())return;const h=audit.hallazgos.find(x=>x.id===id);h.fotos.splice(i,1);renderHallazgos();renderChecks("checkUnidad",CHECK_UNIDAD,"unidad");renderChecks("checkEmbarque",CHECK_EMBARQUE,"embarque");scheduleSave();}
+function cambioCampo(k,v){if(!recorridoEditable())return;audit.observaciones=v;scheduleSave();}
 function registrarParticipacion(){
   const d=audit.datos;d.historial_turnos=d.historial_turnos||[];
   if(!d.historial_turnos.length)d.historial_turnos.push({accion:"Inicio registrado",nombre:audit.auditor||userName(),fecha:audit.created_at||new Date().toISOString()});
@@ -7933,53 +7947,340 @@ function registrarParticipacion(){
 }
 function coberturaAuditoria(){const a=[...preguntasAplicables(CHECK_UNIDAD,"unidad",audit.datos).map(n=>audit.unidad[n]?.respuesta),...preguntasAplicables(CHECK_EMBARQUE,"embarque",audit.datos).map(n=>audit.embarque[n]?.respuesta)];const aplicables=a.filter(x=>x!=="NO APLICA");return aplicables.length?Math.round(100*aplicables.filter(x=>["CUMPLE","NO CUMPLE"].includes(x)).length/aplicables.length):0;}
 function cargaCompleta(d){const v=String(d?.porcentaje_carga??"").trim().replace("%","").replace(",",".");return v!==""&&Number(v)===100;}
-function estadoRecorrido(r){if(r.datos?.cierre_embarque==="SISTEMA")return "CERRADO EN SISTEMA";if(r.datos?.cierre_embarque==="MANUAL")return "FINALIZADA";return ["FINALIZADA","CIERRE PARCIAL"].includes(r.estado)&&!cargaCompleta(r.datos)?"PENDIENTE DE RECORRIDO":r.estado;}
-function renderContinuidad(){const el=$("continuidadInfo");if(!el||!audit)return;const rs=audit.recorridos||[];el.innerHTML='<b>Recorrido '+(rs.length+1)+'</b> · '+esc(userName())+'<div>Carga: '+esc(audit.datos.porcentaje_carga||"Sin dato")+'</div>'+rs.map((r,i)=>'<details><summary>Recorrido '+(i+1)+' · '+esc(r.auditor)+' · '+esc(r.datos?.porcentaje_carga||"Sin dato")+' · Solo lectura</summary><div>'+Object.entries(r.embarque||{}).map(([n,d])=>'<p>'+esc(n)+': '+esc(d.respuesta||"Pendiente")+'</p>').join("")+'<p>'+esc(r.observaciones||"")+'</p></div></details>').join("");}
-function bloquearUnidadRecorrido(){const locked=!!audit?.recorridos?.length;for(const id of ["checkUnidad","fumigacionCampos","fotosUnidad"]){const el=$(id);if(el)el.inert=locked;}const btn=$("fotosUnidad")?.parentElement?.querySelector("button");if(btn)btn.disabled=locked;}
-function cambiarContinuidad(k,v){if(k==="carga_inicial"&&v!==""&&(!Number.isFinite(Number(v))||Number(v)<0||Number(v)>100)){toast("Porcentaje inválido");renderContinuidad();return;}audit.datos[k]=v;scheduleSave();}
+const ABIERTOS_RECORRIDO=["BORRADOR","EN PROCESO","PENDIENTE DE CONTINUIDAD"];
+function intentoUnidad(r){const n=Number(r?.datos?.intento_unidad||1);return Number.isSafeInteger(n)&&n>0?n:1;}
+function ecoIgual(a,b){return normalizarClaveCruce(a).exact===normalizarClaveCruce(b).exact;}
+function patioActual(r){return patioRows.find(p=>!p["FUERA DE LISTADO"]&&normalizarClaveCruce(p["CARRIER MOVE ID"]).flex===normalizarClaveCruce(r?.datos?.unidad).flex);}
+function estadoRecorrido(r){
+  if(r.datos?.cierre_embarque==="SISTEMA")return "CERRADO EN SISTEMA";
+  if(r.datos?.cierre_embarque==="MANUAL")return "FINALIZADA";
+  if(r.estado==="CANCELADA")return "CANCELADA";
+  if(ABIERTOS_RECORRIDO.includes(r.estado)){
+    if(r.datos?.flujo_recorrido==="ESPERA DE REEMPLAZO")return "ESPERA DE REEMPLAZO";
+    if(r.datos?.flujo_recorrido==="PENDIENTE DE RECORRIDO")return "PENDIENTE DE RECORRIDO";
+    // Legacy handoff was a state without a marker; do not overwrite the previous analyst.
+    if(r.estado==="PENDIENTE DE CONTINUIDAD"&&!r.datos?.flujo_recorrido)return "PENDIENTE DE RECORRIDO";
+  }
+  return ["FINALIZADA","CIERRE PARCIAL"].includes(r.estado)&&!cargaCompleta(r.datos)?"PENDIENTE DE RECORRIDO":r.estado;
+}
+function responsableRecorrido(r){return r?.datos?.auditor_responsable||r?.auditor||"";}
+function recorridoEditable(r=audit){
+  if(!r)return false;
+  if(!r.datos?.recorrido_id&&((r.recorridos||[]).length||[...Object.values(r.unidad||{}),...Object.values(r.embarque||{})].some(v=>v?.verificado_por&&normalizarHeader(v.verificado_por)!==normalizarHeader(userName()))))return false;
+  return ABIERTOS_RECORRIDO.includes(r.estado)&&!["PENDIENTE DE RECORRIDO","ESPERA DE REEMPLAZO"].includes(estadoRecorrido(r))&&(!responsableRecorrido(r)||normalizarHeader(responsableRecorrido(r))===normalizarHeader(userName()));
+}
+function claveAlertaUnidad(r,nombre){
+  return intentoUnidad(r)===1?r.id+":"+nombre:r.id+":unidad:"+intentoUnidad(r)+":"+nombre;
+}
+function desviacionesUnidad(r){
+  const nombres=CHECK_UNIDAD.filter(n=>r.unidad?.[n]?.respuesta==="NO CUMPLE");
+  const d=r.datos||{};
+  if(d.certificado_fumigacion==="NO")nombres.push("SIN CERTIFICADO DE FUMIGACIÓN");
+  else if(d.certificado_fumigacion==="SÍ"&&d.vigencia_fumigacion==="NO")nombres.push("CERTIFICADO DE FUMIGACIÓN NO VIGENTE");
+  return nombres;
+}
+function revisionAcumulada(r){
+  // Only reviews of the same physical trailer contribute to the final assessment.
+  const intento=intentoUnidad(r);
+  const registros=[...(r.recorridos||[]).filter(x=>intentoUnidad(x)===intento&&(!x.datos?.eco||!r.datos.eco||ecoIgual(x.datos.eco,r.datos.eco))),r];
+  const unidad={},embarque={},hallazgos=new Map();
+  let certificado="",vigencia="";
+  for(const x of registros){
+    for(const [k,v] of Object.entries(x.unidad||{}))if(v?.respuesta)unidad[k]=v;
+    for(const [k,v] of Object.entries(x.embarque||{}))if(v?.respuesta)embarque[k]=v;
+    if(x.datos?.certificado_fumigacion){certificado=x.datos.certificado_fumigacion;vigencia=x.datos.vigencia_fumigacion||"";}
+    for(const h of x.hallazgos||[])hallazgos.set(h.origen==="MANUAL"?h.id||h.descripcion:h.origen||h.id||h.descripcion,h);
+  }
+  const hs=[...hallazgos.values()].filter(h=>{
+    const [sec,...n]=(h.origen||"").split(":");
+    return sec!=="unidad"&&sec!=="embarque"||(sec==="unidad"?unidad:embarque)[n.join(":")]?.respuesta==="NO CUMPLE";
+  });
+  return {unidad,embarque,certificado,vigencia,hs};
+}
+function resultadoRecorrido(r){
+  if(r.datos?.estado_unidad==="RECHAZADA")return "RECHAZADO";
+  const a=revisionAcumulada(r);
+  if(a.hs.some(h=>h.clasificacion==="CRÍTICO")||a.certificado==="NO"||a.certificado==="SÍ"&&a.vigencia==="NO")return "RECHAZADO";
+  const respondido=x=>["CUMPLE","NO CUMPLE","NO APLICA"].includes(x?.respuesta);
+  const completo=CHECK_UNIDAD.every(n=>respondido(a.unidad[n]))&&preguntasAplicables(CHECK_EMBARQUE,"embarque",r.datos).every(n=>respondido(a.embarque[n]))&&["SÍ","NO REQUIERE"].includes(a.certificado)&&(a.certificado!=="SÍ"||a.vigencia==="SÍ");
+  if(!completo)return null;
+  return a.hs.length||Object.values(a.unidad).some(x=>x.respuesta==="NO CUMPLE")||Object.values(a.embarque).some(x=>x.respuesta==="NO CUMPLE")?"LIBERADO CON OBSERVACIÓN":"LIBERADO";
+}
+function estadoValidacionUnidad(r){
+  const a=revisionAcumulada(r);
+  if(r.datos.estado_unidad==="RECHAZADA")return "RECHAZADA";
+  if(bloqueoPorUnidad(r))return "CON INCUMPLIMIENTOS CRÍTICOS";
+  if(!CHECK_UNIDAD.every(n=>["CUMPLE","NO CUMPLE","NO APLICA"].includes(a.unidad[n]?.respuesta))||!["SÍ","NO REQUIERE"].includes(a.certificado)||a.certificado==="SÍ"&&a.vigencia!=="SÍ")return "EN REVISIÓN";
+  return Object.values(a.unidad).some(x=>x.respuesta==="NO CUMPLE")?"VALIDADA CON OBSERVACIONES":"VALIDADA";
+}
+function bloqueoPorUnidad(r){
+  const a=revisionAcumulada(r);
+  return a.certificado==="NO"||a.certificado==="SÍ"&&a.vigencia==="NO"||a.hs.some(h=>String(h.origen||"").startsWith("unidad:")&&h.clasificacion==="CRÍTICO");
+}
+function fotosHistoricas(fotos){
+  return (fotos||[]).filter(f=>f.url||f.data).map(f=>{
+    const src=String(f.url||f.data||"");
+    if(!/^https?:\\/\\//i.test(src)&&!/^data:image\\/(jpeg|png|webp);base64,/i.test(src))return "";
+    return '<a href="'+esc(src)+'" target="_blank" rel="noopener noreferrer"><img loading="lazy" alt="Evidencia histórica" src="'+esc(src)+'"></a>';
+  }).join("");
+}
+function detalleHistorico(r,i){
+  const d=r.datos||{};
+  const checks=(sec,datos)=>Object.entries(datos||{}).map(([n,v])=>'<p>'+esc(CHECK_PREGUNTAS[sec]?.[n]||n)+' · <b>'+esc(v?.respuesta||"Sin respuesta")+'</b>'+(v?.observaciones?" · "+esc(v.observaciones):"")+'</p>').join("");
+  const fotos=Object.entries(r.fotos||{}).map(([k,fs])=>fs?.length?'<h4>'+esc(k)+'</h4><div class="qa-history-photos">'+fotosHistoricas(fs)+'</div>':'').join("");
+  const hallazgos=(r.hallazgos||[]).map(h=>'<p><b>'+esc(h.clasificacion||"Hallazgo")+'</b> · '+esc(h.descripcion||"")+'</p><div class="qa-history-photos">'+fotosHistoricas(h.fotos)+'</div>').join("");
+  const alertas=(d.resultados_alertas||[]).map(a=>'<p>'+esc(a.nombre)+' · '+esc(a.folio||a.estado||"Pendiente")+'</p>').join("");
+  const aditamentos=Object.entries(r.aditamentos||{}).map(([k,v])=>'<p>'+esc(k)+': '+esc(typeof v==="object"?JSON.stringify(v):v)+'</p>').join("");
+  return '<details><summary>Recorrido '+(i+1)+' · Unidad '+intentoUnidad(r)+' / '+esc(d.eco||"Sin eco")+' · '+esc(r.auditor||d.auditor_responsable||"Sin analista")+' · '+esc(d.estado_unidad==="RECHAZADA"?"RECHAZADA":r.accion||"Guardado")+' · '+esc(d.porcentaje_carga||"Sin carga")+'</summary>'+
+    '<p><b>Solo lectura</b> · '+esc(r.fecha_cierre||d.fin_recorrido?new Date(r.fecha_cierre||d.fin_recorrido).toLocaleString("es-MX"):"Fecha no registrada")+'</p>'+
+    '<p>Cortina: '+esc(d.cortina||"—")+' · Línea: '+esc(d.linea||"—")+'</p>'+
+    (d.motivo_rechazo?'<p><b>Motivo de rechazo:</b> '+esc(d.motivo_rechazo)+'</p>':'')+
+    '<h4>Unidad</h4>'+checks("unidad",r.unidad)+'<p>Certificado: '+esc(d.certificado_fumigacion||"Sin registro")+' · Vigencia: '+esc(d.vigencia_fumigacion||"Sin registro")+'</p>'+
+    '<h4>Embarque</h4>'+checks("embarque",r.embarque)+
+    (d.logger_serie_1||d.logger_serie_2?'<p>Logger 1: '+esc(d.logger_serie_1||"—")+' · Logger 2: '+esc(d.logger_serie_2||"—")+'</p>':'')+
+    (aditamentos?'<h4>Aditamentos</h4>'+aditamentos:'')+
+    (alertas?'<h4>Alertas de transporte</h4>'+alertas:'')+
+    (hallazgos?'<h4>Hallazgos</h4>'+hallazgos:'')+fotos+
+    '<h4>Observaciones</h4><p>'+esc(r.observaciones||"Sin observaciones")+'</p></details>';
+}
+function renderContinuidad(){
+  if(!audit)return;
+  const el=$("flujoAuditoria");if(!el)return;const estado=estadoRecorrido(audit),edit=recorridoEditable(),espera=estado==="ESPERA DE REEMPLAZO";
+  const anteriores=audit.recorridos||[];
+  const patio=patioActual(audit);
+  const cambioEco=!!(patio?.["TRAILER NUMBER"]&&audit.datos.eco&&!ecoIgual(patio["TRAILER NUMBER"],audit.datos.eco));
+  el.classList.toggle("qa-espera",espera);
+  const etiqueta=espera?"UNIDAD RECHAZADA · ESPERANDO REEMPLAZO":edit?"RECORRIDO EN CURSO":estado==="PENDIENTE DE RECORRIDO"?"RECORRIDO GUARDADO · SOLO LECTURA":"RECORRIDO DE "+(responsableRecorrido(audit)||"OTRO ANALISTA")+" · SOLO LECTURA";
+  const texto=espera?"La unidad rechazada y sus alertas están guardadas. Registra la nueva caja para volver a validarla."+(audit.datos.motivo_rechazo?" Motivo: "+audit.datos.motivo_rechazo:""):edit?"Tus respuestas y evidencias pertenecen a este recorrido. Al terminarlo quedarán bloqueadas.":"El registro anterior está protegido. Inicia un recorrido propio para continuar.";
+  const acciones=edit?(cambioEco?'<button class="btn btn-secondary btn-small" onclick="iniciarSiguienteRecorrido(true)">Registrar cambio de caja</button>':''):espera?'<button class="btn btn-primary btn-small" onclick="iniciarSiguienteRecorrido(true)">Registrar unidad de reemplazo</button>':'<button class="btn btn-primary btn-small" onclick="iniciarSiguienteRecorrido(false)">Iniciar mi recorrido</button><button class="btn btn-secondary btn-small" onclick="iniciarSiguienteRecorrido(true)">Registrar otra caja</button>';
+  // Preserve open history details when a save re-renders.
+  const expandidos=[...el.querySelectorAll(".qa-historial details")].map(x=>x.open);
+  el.innerHTML='<div class="qa-flujo-head"><b>'+esc(etiqueta)+'</b><div class="qa-workflow-buttons">'+acciones+'</div></div>'+
+    '<div class="qa-flujo-meta">Recorrido '+(anteriores.length+1)+' · Unidad física '+intentoUnidad(audit)+' · Eco '+esc(audit.datos.eco||"Sin registro")+' · '+esc(responsableRecorrido(audit)||userName())+'</div>'+
+    '<div class="qa-flujo-note">'+esc(texto)+'</div>'+
+    (cambioEco?'<div class="qa-flujo-note"><b>Puertas reporta otra caja: '+esc(patio["TRAILER NUMBER"])+'. Confirma cuál inspeccionas antes de seguir.</b></div>':'')+
+    (anteriores.length?'<div class="qa-historial"><b>Histórico · '+anteriores.length+' recorrido(s) guardados</b>'+anteriores.map(detalleHistorico).join("")+'</div>':'');
+  [...el.querySelectorAll(".qa-historial details")].forEach((x,i)=>{if(expandidos[i])x.open=true;});
+  $("unidadIntentoLabel").textContent="Unidad física "+intentoUnidad(audit)+" · Eco "+(audit.datos.eco||"Sin registro");
+  $("continuidadInfo").textContent="Recorrido "+(anteriores.length+1)+" · "+(responsableRecorrido(audit)||userName())+" · Carga: "+(audit.datos.porcentaje_carga||"Sin dato");
+  $("accionesRecorrido").hidden=!edit;
+  bloquearUnidadRecorrido();
+}
+function bloquearUnidadRecorrido(){
+  const locked=!recorridoEditable();
+  // Previous records remain visible, but none of their input, camera or delete controls is operable.
+  for(const id of ["checkUnidad","fumigacionCampos","fotosUnidad","checkEmbarque","fotosEmbarque","checkAditamentos","hallazgosLista","loggerEvidencias"]){
+    const el=$(id);if(el)el.inert=locked;
+  }
+  for(const id of ["fotosUnidad","fotosEmbarque"]){
+    const btn=$(id)?.parentElement?.querySelector(".photo-head button");if(btn)btn.disabled=locked;
+  }
+  const manual=$("hallazgosLista")?.parentElement?.querySelector('button[onclick="agregarHallazgo()"]');if(manual)manual.disabled=locked;
+  const obs=$("observacionesFinales");if(obs)obs.readOnly=locked;
+  if($("btnGuardarRecorrido"))$("btnGuardarRecorrido").disabled=locked;
+  if($("btnRechazarUnidad"))$("btnRechazarUnidad").disabled=locked;
+  if($("btnAlertasUnidad"))$("btnAlertasUnidad").disabled=locked||!alertasPendientes().length;
+  if($("accionesRecorrido"))$("accionesRecorrido").hidden=locked;
+}
+function formularioRecorrido({titulo,mensaje,campos=[],aceptar="Continuar",validar}){
+  return new Promise(resolve=>{
+    const modal=document.createElement("dialog");modal.className="qa-rec-modal";
+    modal.innerHTML='<header>'+esc(titulo)+'</header><form><p>'+esc(mensaje)+'</p>'+campos.map(c=>'<label>'+esc(c.label)+(c.area?'<textarea name="'+esc(c.key)+'" required rows="3">'+esc(c.value||"")+'</textarea>':'<input name="'+esc(c.key)+'" required autocomplete="off" maxlength="150" value="'+esc(c.value||"")+'">')+'</label>').join("")+'<p data-error role="alert" style="color:#a10a04"></p><footer><button type="button" class="btn btn-secondary" data-cancel>Volver</button><button type="submit" class="btn btn-primary">'+esc(aceptar)+'</button></footer></form>';
+    document.body.appendChild(modal);
+    const done=v=>{modal.close();modal.remove();resolve(v);};
+    modal.querySelector("[data-cancel]").onclick=()=>done(null);
+    modal.addEventListener("cancel",e=>{e.preventDefault();done(null);});
+    modal.querySelector("form").onsubmit=e=>{e.preventDefault();const valores=Object.fromEntries([...new FormData(e.target)].map(([k,v])=>[k,String(v).trim()]));const error=campos.some(c=>!valores[c.key])?"Completa todos los campos.":validar?.(valores);if(error){modal.querySelector("[data-error]").textContent=error;return;}done(valores);};
+    modal.showModal();
+  });
+}
+function snapshotRecorrido(r,accion){
+  const d=structuredClone(r.datos||{});
+  return {id:d.recorrido_id||uid(),auditor:responsableRecorrido(r)||r.auditor,fecha_cierre:d.fin_recorrido||new Date().toISOString(),accion:accion||d.accion_recorrido||"Recorrido guardado",resultado:resultadoRecorrido(r),datos:d,unidad:structuredClone(r.unidad||{}),embarque:structuredClone(r.embarque||{}),reqMaestro:structuredClone(r.reqMaestro||null),aditamentos:structuredClone(r.aditamentos||{}),hallazgos:structuredClone(r.hallazgos||[]),fotos:structuredClone(r.fotos||{}),observaciones:r.observaciones||""};
+}
+function construirSiguiente(r,reemplazo,datosCaja){
+  const anterior=snapshotRecorrido(r,r.datos.accion_recorrido|| (reemplazo?"Cambio de caja":"Cambio de analista / nuevo recorrido"));
+  if(anterior.datos.estado_unidad!=="RECHAZADA")anterior.datos.estado_unidad=estadoValidacionUnidad(r);
+  const historial=[...(r.recorridos||[]),anterior];
+  const d=structuredClone(r.datos||{});
+  const anteriorEco=d.eco;
+  for(const k of ["fin_recorrido","accion_recorrido","motivo_rechazo","cierre_embarque","fuente_cierre","motivo_cierre","cobertura","decisiones_alertas","condicion_inicial","carga_inicial"])delete d[k];
+  // A new review has its own answers; same-unit logger IDs and registered alert folios can be reused.
+  const fotos={unidad:[],embarque:[]};
+  if(reemplazo){
+    d.intento_unidad=intentoUnidad(r)+1;d.eco=datosCaja.eco;d.linea=datosCaja.linea;d.linea_reemplazo=true;d.cortina=datosCaja.cortina;
+    for(const k of ["certificado_fumigacion","vigencia_fumigacion","logger_serie_1","logger_serie_2","resultados_alertas"])delete d[k];
+    const p=patioActual(r);
+    d.porcentaje_carga=p&&ecoIgual(p["TRAILER NUMBER"],d.eco)?p["PERCENT LOADED"]||"":"";
+  }else{
+    d.intento_unidad=intentoUnidad(r);
+    for(const k of ["certificado_fumigacion","vigencia_fumigacion"])delete d[k];
+    // Keep existing logger evidence as a copy, not a mutable reference to history.
+    for(const k of Object.keys(LOGGER_FOTOS))if(r.fotos?.[k]?.length)fotos[k]=structuredClone(r.fotos[k]);
+    const p=patioActual(r);
+    if(p&&(!p["TRAILER NUMBER"]||ecoIgual(p["TRAILER NUMBER"],anteriorEco))){d.porcentaje_carga=p["PERCENT LOADED"]||"";d.cortina=p["YARD LOCATION"]||d.cortina;}
+  }
+  d.recorrido_id=uid();d.inicio_recorrido=new Date().toISOString();d.flujo_recorrido="EN CURSO";d.estado_unidad="EN REVISIÓN";d.auditor_responsable=userName();
+  d.historial_turnos=[...(d.historial_turnos||[]),{accion:reemplazo?"Unidad de reemplazo · "+d.eco:"Nuevo recorrido",nombre:userName(),fecha:d.inicio_recorrido}];
+  return {...r,estado:"EN PROCESO",auditor:userName(),resultado:null,datos:d,recorridos:historial,unidad:{},embarque:{},aditamentos:{},hallazgos:[],fotos,observaciones:"",reqMaestro:structuredClone(r.reqMaestro||null)};
+}
+async function guardarTransicion(anterior,siguiente){
+  // CAS: never overwrite a revision changed by another analyst or an automatic closure.
+  if(!anterior.version)throw new Error("Guarda y sincroniza la auditoría antes de cambiar el recorrido.");
+  const row={estado:siguiente.estado,datos:siguiente.datos,payload:payload(siguiente),auditor:siguiente.auditor||responsableRecorrido(siguiente)||userName(),updated_at:new Date().toISOString(),resultado:null,fecha_cierre:null};
+  const {data,error}=await sb.from(TABLE).update(row).eq("id",anterior.id).eq("updated_at",anterior.version).in("estado",ABIERTOS_RECORRIDO).select("updated_at").maybeSingle();
+  if(error||!data)throw error||new Error("Otro dispositivo cambió esta auditoría. Vuelve a abrir el registro.");
+  siguiente.version=data.updated_at;
+  audit=siguiente;
+  clearTimeout(saveTimer);
+  await eliminarBorradorLocal(siguiente.id).catch(()=>{});
+  $("estadoGuardado").textContent="Sincronizado · "+new Date().toLocaleTimeString();
+}
+async function verificarVersion(r){
+  const {data,error}=await sb.from(TABLE).select("updated_at,estado,datos").eq("id",r.id).single();
+  if(error)throw error;
+  if(data.updated_at!==r.version||["FINALIZADA","CERRADO EN SISTEMA","CANCELADA"].includes(estadoRecorrido(data)))throw new Error("El registro cambió en otro dispositivo o fue cerrado en sistema. Vuelve a abrirlo.");
+}
+async function iniciarSiguienteRecorrido(reemplazo=false){
+  if(cierreAlertasEnCurso||!puedeAuditar()||!audit)return;
+  const r=audit;const estado=estadoRecorrido(r);
+  if(estado==="ESPERA DE REEMPLAZO"&&!reemplazo)return toast("Registra la caja de reemplazo antes de continuar.");
+  if(["FINALIZADA","CERRADO EN SISTEMA","CANCELADA"].includes(estado))return toast("El embarque está cerrado.");
+  if(recorridoEditable(r)&&!reemplazo)return toast("Termina primero tu recorrido.");
+  if(recorridoEditable(r)&&reemplazo&&desviacionesUnidad(r).length&&bloqueoPorUnidad(r))return toast("Primero usa Rechazar esta unidad para registrar sus desviaciones.");
+  cierreAlertasEnCurso=true;
+  try{
+    if(!navigator.onLine)throw new Error("Se necesita conexión para iniciar otro recorrido.");
+    const p=patioActual(r);
+    let caja=null;
+    if(reemplazo){
+      caja=await formularioRecorrido({titulo:"Registrar unidad de reemplazo",mensaje:"Se conservará la unidad anterior, su revisión y sus alertas. Indica los datos de la caja física que acaba de enramparse.",aceptar:"Guardar e iniciar revisión",campos:[{key:"eco",label:"Eco / número de nueva caja",value:p?.["TRAILER NUMBER"]&&!ecoIgual(p["TRAILER NUMBER"],r.datos.eco)?p["TRAILER NUMBER"]:""},{key:"linea",label:"Línea de transporte",value:r.datos.linea},{key:"cortina",label:"Cortina",value:p?.["YARD LOCATION"]||r.datos.cortina}],validar:v=>ecoIgual(v.eco,r.datos.eco)?"Registra un eco diferente para el reemplazo.":null});
+      if(!caja)return;
+    }else{
+      if(p?.["TRAILER NUMBER"]&&r.datos.eco&&!ecoIgual(p["TRAILER NUMBER"],r.datos.eco))return toast("Puertas reporta otra caja. Usa Registrar otra caja.");
+      if(!await qaDialog({title:"Iniciar mi recorrido",message:"Se conservará intacta la revisión anterior, con sus evidencias y alertas. Tendrás un checklist y observaciones propios de esta unidad.",accept:"Iniciar recorrido"}))return;
+    }
+    if(audit!==r)return;
+    $("vistaAuditoria").inert=true;
+    if(recorridoEditable(r))await sincronizarActual();
+    else await verificarVersion(r);
+    // If the former analyst left findings without alerts, register them before archiving.
+    const estados=await generarPendientesDelRecorrido();
+    if(estados.some(x=>!x.folio)){
+      if(recorridoEditable(r))await sincronizarActual();
+      else if(ABIERTOS_RECORRIDO.includes(r.estado))await guardarTransicion(r,{...r});
+      await resumenAlertasUnidad("Alertas pendientes · no se inició otro recorrido",estados);return;
+    }
+    const siguiente=construirSiguiente(r,reemplazo,caja);
+    // Existing installations use a protected RPC to reopen older finalized partial records.
+    if(!ABIERTOS_RECORRIDO.includes(r.estado)){
+      const res=await sb.rpc("emb_abrir_recorrido",{p_id:String(r.id),p_version:r.version,p_auditor:userName()});
+      if(res.error)throw res.error;
+      const remoto=Array.isArray(res.data)?res.data[0]:res.data;
+      if(!remoto?.updated_at)throw new Error("No se confirmó la apertura del recorrido anterior.");
+      r.version=remoto.updated_at;r.estado=remoto.estado;
+      siguiente.folio_auditoria=remoto.folio_auditoria||r.folio_auditoria;
+    }
+    await guardarTransicion(r,siguiente);
+    renderAudit();irVista("auditoria");consultarRequisitos();
+    toast(reemplazo?"Nueva unidad registrada · inicia su validación":"Nuevo recorrido iniciado · revisión anterior protegida");
+  }catch(e){toast("No se inició el nuevo recorrido: "+e.message);}finally{$("vistaAuditoria").inert=false;cierreAlertasEnCurso=false;}
+}
+
+function cambiarContinuidad(k,v){if(!recorridoEditable())return;if(k==="carga_inicial"&&v!==""&&(!Number.isFinite(Number(v))||Number(v)<0||Number(v)>100)){toast("Porcentaje inválido");renderContinuidad();return;}audit.datos[k]=v;scheduleSave();}
 function alertasPendientes(){const nombres=CHECK_UNIDAD.filter(n=>audit.unidad[n]?.respuesta==="NO CUMPLE");const d=audit.datos;if(d.certificado_fumigacion==="NO")nombres.push("SIN CERTIFICADO DE FUMIGACIÓN");else if(d.certificado_fumigacion==="SÍ"&&d.vigencia_fumigacion==="NO")nombres.push("CERTIFICADO DE FUMIGACIÓN NO VIGENTE");return nombres.filter(n=>!alertaRegistrada(n));}
 function alertaRegistrada(n){return (audit?.datos?.resultados_alertas||[]).find(x=>x.nombre===n&&x.folio);}
 function conservarResultadosAlertas(estados){const m=new Map((audit.datos.resultados_alertas||[]).map(x=>[x.nombre,x]));for(const x of estados){if(!m.get(x.nombre)?.folio||x.folio)m.set(x.nombre,x);}audit.datos.resultados_alertas=[...m.values()];}
 async function alertasDuranteTurno(){
-  if(cierreAlertasEnCurso||!puedeAuditar()||!audit)return;
+  if(cierreAlertasEnCurso||!puedeAuditar()||!recorridoEditable())return;
   cierreAlertasEnCurso=true;
   try{
-    const nombres=alertasPendientes();
-    if(!nombres.length){toast("No hay alertas nuevas pendientes.");return;}
-    if(!navigator.onLine)throw new Error("Se requiere conexión para registrar alertas.");
-    if(!String(audit.datos.ue||audit.datos.unidad||"").trim())throw new Error("Registra la unidad de envío primero.");
-    if(guardadoEnCurso)await guardadoEnCurso;
-    await guardarAhora();
-    if(!$("estadoGuardado").textContent.startsWith("Sincronizado"))throw new Error("Sincroniza primero");
-    const decisiones=await revisarAlertasUnidad(false);
-    if(decisiones===null)return;
-    const estados=[];
-    await generarAlertasUnidad(decisiones,estados);
-    conservarResultadosAlertas(estados);
-    await guardarAhora();
-    renderChecks("checkUnidad",CHECK_UNIDAD,"unidad");
-    await resumenAlertasUnidad("Alertas de transporte · embarque abierto",estados);
-  }catch(e){toast(e.message);}finally{cierreAlertasEnCurso=false;}
+    if(!alertasPendientes().length)return toast("No hay alertas nuevas pendientes.");
+    if(!await qaDialog({title:"Generar alertas de transporte",message:"Se registrará una alerta por cada desviación pendiente de esta unidad. No se cerrará el recorrido ni el embarque.",accept:"Generar alertas"}))return;
+    $("vistaAuditoria").inert=true;
+    await sincronizarActual();
+    const estados=await generarPendientesDelRecorrido();
+    await sincronizarActual();
+    renderAudit();
+    await resumenAlertasUnidad(estados.some(x=>!x.folio)?"Alertas pendientes de confirmar":"Alertas registradas · embarque abierto",estados);
+  }catch(e){toast(e.message);}finally{$("vistaAuditoria").inert=false;cierreAlertasEnCurso=false;}
 }
-async function accionContinuidad(estado){if(cierreAlertasEnCurso||!puedeAuditar()||!audit)return;const motivo=await qaDialog({title:"Cancelar auditoría",message:"Confirma la cancelación escribiendo CANCELAR",mode:"input",expected:"CANCELAR",danger:true});if(motivo===null||!motivo.trim())return;cierreAlertasEnCurso=true;try{await guardarAhora();if(!$("estadoGuardado").textContent.startsWith("Sincronizado"))throw new Error("Sincroniza primero");const d=audit.datos;const anterior=JSON.parse(JSON.stringify(d));d.historial_turnos=d.historial_turnos||[];d.historial_turnos.push({accion:estado==="PENDIENTE DE CONTINUIDAD"?"Entrega de turno":estado,nombre:userName(),fecha:new Date().toISOString(),motivo});d.cobertura=coberturaAuditoria();if(estado!=="PENDIENTE DE CONTINUIDAD")d.motivo_cierre=motivo;const {data,error}=await sb.rpc("cerrar_auditoria_continuidad",{p_id:audit.id,p_version:audit.version,p_estado:estado,p_resultado:null,p_auditor:userName(),p_datos:d,p_payload:payload(),p_observaciones:audit.observaciones||""});if(error){audit.datos=anterior;throw error;}clearTimeout(saveTimer);await eliminarBorradorLocal(audit.id);audit=null;toast(estado+(data?" · "+data:""));irVista(estado==="PENDIENTE DE CONTINUIDAD"?"continuar":"reportes");}catch(e){toast(e.message);}finally{cierreAlertasEnCurso=false;}}
+async function accionContinuidad(estado){if(cierreAlertasEnCurso||!isAdmin()||!recorridoEditable())return;const motivo=await qaDialog({title:"Cancelar auditoría",message:"Confirma la cancelación escribiendo CANCELAR",mode:"input",expected:"CANCELAR",danger:true});if(motivo===null||!motivo.trim())return;cierreAlertasEnCurso=true;try{await guardarAhora();if(!$("estadoGuardado").textContent.startsWith("Sincronizado"))throw new Error("Sincroniza primero");const d=audit.datos;const anterior=JSON.parse(JSON.stringify(d));d.historial_turnos=d.historial_turnos||[];d.historial_turnos.push({accion:estado==="PENDIENTE DE CONTINUIDAD"?"Entrega de turno":estado,nombre:userName(),fecha:new Date().toISOString(),motivo});d.cobertura=coberturaAuditoria();if(estado!=="PENDIENTE DE CONTINUIDAD")d.motivo_cierre=motivo;const {data,error}=await sb.rpc("cerrar_auditoria_continuidad",{p_id:audit.id,p_version:audit.version,p_estado:estado,p_resultado:null,p_auditor:userName(),p_datos:d,p_payload:payload(),p_observaciones:audit.observaciones||""});if(error){audit.datos=anterior;throw error;}clearTimeout(saveTimer);await eliminarBorradorLocal(audit.id);audit=null;toast(estado+(data?" · "+data:""));irVista(estado==="PENDIENTE DE CONTINUIDAD"?"continuar":"reportes");}catch(e){toast(e.message);}finally{cierreAlertasEnCurso=false;}}
 
-function updateResult(){renderContinuidad();const hs=audit?.hallazgos||[];const critical=hs.some(x=>x.clasificacion==="CRÍTICO");const minor=hs.some(x=>["MAYOR","MENOR","OBSERVACIÓN"].includes(x.clasificacion));$("resultadoEstimado").textContent=critical?"RECHAZADO":minor?"LIBERADO CON OBSERVACIÓN":"LIBERADO";$("resultadoEstimado").className="result-banner "+(critical?"rejected":minor?"warning":"released");}
+function updateResult(){
+  if(!audit)return;
+  renderContinuidad();
+  const result=resultadoRecorrido(audit);
+  const text=audit.datos.estado_unidad==="RECHAZADA"?"UNIDAD RECHAZADA · EMBARQUE ABIERTO":result||"SIN DICTAMEN · REVISIÓN INCOMPLETA";
+  $("resultadoEstimado").textContent=text;
+  $("resultadoEstimado").className="result-banner "+(text.includes("RECHAZ")?"rejected":result==="LIBERADO"?"released":"warning");
+}
 const LOCAL_DB="qa_smo_embarques_borradores_v1";
 function dbLocal(){return new Promise((resolve,reject)=>{const req=indexedDB.open(LOCAL_DB,1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains("auditorias"))req.result.createObjectStore("auditorias",{keyPath:"id"});};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
 async function operacionLocal(modo,valor){const db=await dbLocal();return new Promise((resolve,reject)=>{const tx=db.transaction("auditorias",modo==="leer"||modo==="listar"?"readonly":"readwrite");const store=tx.objectStore("auditorias");const req=modo==="guardar"?store.put(valor):modo==="borrar"?store.delete(valor):modo==="leer"?store.get(valor):store.getAll();req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);tx.oncomplete=()=>db.close();});}
 const guardarBorradorLocal=a=>operacionLocal("guardar",structuredClone(a));
 const eliminarBorradorLocal=id=>operacionLocal("borrar",id);
-const listarBorradoresLocales=()=>operacionLocal("listar");
-async function abrirBorradorLocal(id){const a=await operacionLocal("leer",id);if(!a)return toast("No se encontró el borrador local.");audit=a;registrarParticipacion();if(!prioridadRows.length&&navigator.onLine)await cargarProgramacionCompartida();sincronizarDatosAuditoriaConExcel();renderAudit();irVista("auditoria");consultarRequisitos();$("estadoGuardado").textContent="Borrador recuperado del dispositivo";}
+const listarBorradoresLocales=async()=>(await operacionLocal("listar")).filter(x=>!x.respaldo_conflicto);
+async function prepararCambioAuditoria(){
+  if(cierreAlertasEnCurso)return false;
+  clearTimeout(saveTimer);
+  if(guardadoEnCurso)await guardadoEnCurso;
+  if(recorridoEditable()&&navigator.onLine){
+    await guardarAhora();
+    if(!$("estadoGuardado").textContent.startsWith("Sincronizado")){toast("El recorrido actual aún está pendiente de sincronizar; guarda antes de cambiar de auditoría.");return false;}
+  }
+  return true;
+}
+async function volverDeRecorrido(){
+  if(cierreAlertasEnCurso)return;
+  if(!await prepararCambioAuditoria())return;
+  irVista("continuar");
+}
+async function preservarBorradorConflicto(local){
+  if(!await qaDialog({title:"Borrador local de otro recorrido",message:"El registro en servidor ya cambió. Se conservará una copia recuperable del borrador en este dispositivo antes de abrir la versión sincronizada. No se sobrescribirá el trabajo anterior.",accept:"Conservar copia y abrir servidor"}))return false;
+  const copia={...local,id:"respaldo-"+uid(),id_original:local.id,respaldo_conflicto:true,fecha_respaldo:new Date().toISOString()};
+  await operacionLocal("guardar",copia);
+  await eliminarBorradorLocal(local.id);
+  return true;
+}
+async function descargarRespaldoConflicto(id){
+  try{
+    const r=await operacionLocal("leer",id);
+    if(!r?.respaldo_conflicto||(!isAdmin()&&normalizarHeader(responsableRecorrido(r))!==normalizarHeader(userName())))return toast("Respaldo no disponible para este usuario.");
+    const blob=new Blob([JSON.stringify(r,null,2)],{type:"application/json"});
+    const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="Respaldo_auditoria_"+String(r.datos?.ue||r.id_original).replace(/[^A-Za-z0-9_-]/g,"_")+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }catch(e){toast("No se pudo descargar el respaldo: "+e.message);}
+}
+async function abrirBorradorLocal(id,preparado=false){
+  try{
+    if(!preparado&&!await prepararCambioAuditoria())return;
+    const a=await operacionLocal("leer",id);
+    if(!a)return toast("No se encontró el borrador local.");
+    if(!recorridoEditable(a)&&!navigator.onLine)return toast("El borrador pertenece a otro recorrido o analista. Conéctate para consultar el registro remoto.");
+    if(navigator.onLine){
+      const {data,error}=await sb.from(TABLE).select("updated_at,estado,datos").eq("id",id).maybeSingle();
+      if(error)throw error;
+      if(data&&(data.updated_at!==a.version||!recorridoEditable(a)||!recorridoEditable({...a,estado:data.estado,datos:data.datos}))){
+        if(await preservarBorradorConflicto(a))await abrirAuditoria(id);
+        return;
+      }
+      if(!data&&(a.version||!recorridoEditable(a)))return toast("No se encontró un registro remoto editable. Conserva tu borrador para revisión.");
+    }
+    audit=a;registrarParticipacion();
+    if(!prioridadRows.length&&navigator.onLine)await cargarProgramacionCompartida();
+    sincronizarDatosAuditoriaConExcel();renderAudit();irVista("auditoria");consultarRequisitos();
+    $("estadoGuardado").textContent="Borrador recuperado del dispositivo";
+  }catch(e){toast("No se pudo abrir el borrador: "+e.message);}
+}
+
 async function sincronizarPendientes(){if(!navigator.onLine)return;const borradores=await listarBorradoresLocales().catch(()=>[]);if(audit&&borradores.some(a=>a.id===audit.id)){await guardarAhora();return;}if(borradores.length)toast("Hay borradores locales pendientes. Entra a Continuar auditoría para sincronizarlos.");}
 window.addEventListener("online",sincronizarPendientes);
-function scheduleSave(){if(!audit||!["BORRADOR","EN PROCESO","PENDIENTE DE CONTINUIDAD"].includes(audit.estado))return;$("estadoGuardado").textContent="Guardando en dispositivo…";guardarBorradorLocal(audit).catch(()=>{});clearTimeout(saveTimer);if(navigator.onLine)saveTimer=setTimeout(guardarAhora,1800);else $("estadoGuardado").textContent="Sin conexión · pendiente de sincronizar";}
-async function subirFotos(){const upload=async(p,path)=>{if(p.url&&(!p.data||p.url===p.data))return;if(!p.data||!p.data.startsWith("data:"))throw new Error("Evidencia sin archivo válido; vuelve a capturarla.");const blob=await(await fetch(p.data)).blob();const {error}=await sb.storage.from(BUCKET).upload(path,blob,{contentType:"image/jpeg",upsert:true});if(error)throw error;p.url=sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;delete p.data;};for(const k of ["unidad","embarque",...Object.keys(LOGGER_FOTOS)]){for(const p of audit.fotos[k]||[])await upload(p,\`\${audit.id}/\${k}/\${uid()}.jpg\`);}for(const h of audit.hallazgos){for(const p of h.fotos||[])await upload(p,\`\${audit.id}/hallazgos/\${h.id}_\${uid()}.jpg\`);}}
-function payload(){return {recorridos:audit.recorridos||[],datos:audit.datos,unidad:audit.unidad,embarque:audit.embarque,reqMaestro:audit.reqMaestro||null,aditamentos:audit.aditamentos,hallazgos:audit.hallazgos,fotos:audit.fotos,observaciones:audit.observaciones};}
+function scheduleSave(){if(!recorridoEditable())return;if(guardadoEnCurso)cambiosPendientes=true;$("estadoGuardado").textContent="Guardando en dispositivo…";guardarBorradorLocal(audit).catch(()=>{});clearTimeout(saveTimer);if(navigator.onLine)saveTimer=setTimeout(guardarAhora,1800);else $("estadoGuardado").textContent="Sin conexión · pendiente de sincronizar";}
+async function subirFotos(reg=audit){const upload=async(p,path)=>{if(p.url&&(!p.data||p.url===p.data))return;if(!p.data||!p.data.startsWith("data:"))throw new Error("Evidencia sin archivo válido; vuelve a capturarla.");const blob=await(await fetch(p.data)).blob();const {error}=await sb.storage.from(BUCKET).upload(path,blob,{contentType:"image/jpeg",upsert:true});if(error)throw error;p.url=sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;delete p.data;};for(const k of ["unidad","embarque",...Object.keys(LOGGER_FOTOS)]){for(const p of reg.fotos[k]||[])await upload(p,\`\${reg.id}/\${k}/\${uid()}.jpg\`);}for(const h of reg.hallazgos){for(const p of h.fotos||[])await upload(p,\`\${reg.id}/hallazgos/\${h.id}_\${uid()}.jpg\`);}}
+function payload(reg=audit){return {recorridos:reg.recorridos||[],datos:reg.datos,unidad:reg.unidad,embarque:reg.embarque,reqMaestro:reg.reqMaestro||null,aditamentos:reg.aditamentos,hallazgos:reg.hallazgos,fotos:reg.fotos,observaciones:reg.observaciones};}
 let guardadoEnCurso=null, cambiosPendientes=false;
 async function guardarAhora(){
- if(PortalAuth.role()==="VISUALIZADOR") return;
-  if(!audit||!["BORRADOR","EN PROCESO","PENDIENTE DE CONTINUIDAD"].includes(audit.estado))return;
+ if(!puedeAuditar()||!recorridoEditable())return;
   clearTimeout(saveTimer);
   if(guardadoEnCurso){cambiosPendientes=true;return guardadoEnCurso;}
   const actual=audit;
@@ -7990,10 +8291,10 @@ async function guardarAhora(){
         await guardarBorradorLocal(actual);
         if(!navigator.onLine){$("estadoGuardado").textContent="Sin conexión · guardado en dispositivo";break;}
         $("estadoGuardado").textContent="Sincronizando…";
-        await subirFotos();
-        if(audit===actual){renderPhotos();renderHallazgos();renderChecks("checkUnidad",CHECK_UNIDAD,"unidad");renderChecks("checkEmbarque",CHECK_EMBARQUE,"embarque");}
-        const contenido=payload();
-        const row={id:actual.id,estado:actual.estado==="BORRADOR"?"BORRADOR":"EN PROCESO",datos:contenido.datos,auditor:actual.auditor||userName(),payload:contenido,updated_at:new Date().toISOString()};
+        await subirFotos(actual);
+        if(audit===actual){renderPhotos();renderHallazgos();renderChecks("checkUnidad",CHECK_UNIDAD,"unidad");renderChecks("checkEmbarque",CHECK_EMBARQUE,"embarque");bloquearUnidadRecorrido();}
+        const contenido=payload(actual);
+        const row={id:actual.id,estado:actual.estado==="BORRADOR"?"BORRADOR":"EN PROCESO",datos:contenido.datos,auditor:actual.datos.auditor_responsable||actual.auditor||userName(),payload:contenido,updated_at:new Date().toISOString()};
         row.estado="EN PROCESO";
         const consulta=actual.version?sb.from(TABLE).update(row).eq("id",actual.id).eq("updated_at",actual.version):sb.from(TABLE).insert(row);
         const {data:confirmado,error}=await consulta.select("updated_at").maybeSingle();
@@ -8007,7 +8308,7 @@ async function guardarAhora(){
   try{await guardadoEnCurso;}finally{guardadoEnCurso=null;if(cambiosPendientes&&audit===actual)scheduleSave();}
 }
 
-async function cargarAbiertas(){const el=$("listaAbiertas");el.innerHTML="Cargando registros…";try{await cargarProgramacionCompartida();const {data,error}=await sb.from(TABLE).select("id,estado,datos,auditor,updated_at").in("estado",["BORRADOR","EN PROCESO","PENDIENTE DE CONTINUIDAD","FINALIZADA","CIERRE PARCIAL"]).order("updated_at",{ascending:false});if(error)throw error;const registros=(data||[]).filter(r=>!["FINALIZADA","CERRADO EN SISTEMA"].includes(estadoRecorrido(r)));el.innerHTML=registros.map(r=>\`<div class="open-row" data-fecha="\${esc(String(r.updated_at||"").slice(0,10))}"><span><b>\${esc(r.datos?.unidad||r.datos?.ue||"UE sin registrar")}</b><small>Cortina: \${esc(r.datos?.cortina||"—")} · Cliente: \${esc(r.datos?.cliente||"—")} · Unidad de envío: \${esc(r.datos?.unidad||"—")} \${requiereLogger(r.datos?.cliente,r.datos?.phc_code)?" · REQUIERE DATA LOGGER":""} · OMP \${esc(r.datos?.omp||"")} · Último usuario: \${esc(r.auditor||"")} · \${new Date(r.updated_at).toLocaleString()}</small></span><span class="match-pill">\${esc(estadoRecorrido(r))}</span><button class="btn btn-primary btn-small" onclick="abrirAuditoria('\${r.id}')">Abrir / continuar</button>\${isAdmin()?\`<button class="btn btn-secondary btn-small" onclick="eliminarAuditoria('\${r.id}')">Eliminar</button>\`:""}</div>\`).join("")||'<div class="muted">No hay auditorías abiertas.</div>';filtrarAbiertas();}catch(e){el.innerHTML=\`<div class="warning">Sin conexión. Puedes recuperar borradores guardados en este dispositivo desde el botón de abajo.</div>\`;}finally{const locales=await listarBorradoresLocales().catch(()=>[]);if(locales.length)el.insertAdjacentHTML("afterbegin",\`<div class="warning">\${locales.length} borrador(es) en este dispositivo, pendientes de sincronizar. \${locales.map(r=>\`<button class="btn btn-secondary btn-small" onclick="abrirBorradorLocal('\${r.id}')">Continuar \${esc(r.datos?.unidad||r.datos?.ue||"UE sin registrar")}</button>\`).join(" ")}</div>\`);}}
+async function cargarAbiertas(){const el=$("listaAbiertas");el.innerHTML="Cargando registros…";try{await cargarProgramacionCompartida();const {data,error}=await sb.from(TABLE).select("id,estado,datos,auditor,updated_at").in("estado",["BORRADOR","EN PROCESO","PENDIENTE DE CONTINUIDAD","FINALIZADA","CIERRE PARCIAL"]).order("updated_at",{ascending:false});if(error)throw error;const registros=(data||[]).filter(r=>!["FINALIZADA","CERRADO EN SISTEMA"].includes(estadoRecorrido(r)));el.innerHTML=registros.map(r=>\`<div class="open-row" data-fecha="\${esc(String(r.updated_at||"").slice(0,10))}"><span><b>\${esc(r.datos?.unidad||r.datos?.ue||"UE sin registrar")}</b><small>Cortina: \${esc(r.datos?.cortina||"—")} · Cliente: \${esc(r.datos?.cliente||"—")} · Unidad de envío: \${esc(r.datos?.unidad||"—")} \${requiereLogger(r.datos?.cliente,r.datos?.phc_code)?" · REQUIERE DATA LOGGER":""} · OMP \${esc(r.datos?.omp||"")} · Caja: \${esc(r.datos?.eco||"—")} · Unidad \${intentoUnidad(r)} · Último usuario: \${esc(r.datos?.auditor_responsable||r.auditor||"")} · \${new Date(r.updated_at).toLocaleString()}</small></span><span class="match-pill">\${esc(estadoRecorrido(r))}</span><button class="btn btn-primary btn-small" onclick="abrirAuditoria('\${r.id}')">\${estadoRecorrido(r)==="ESPERA DE REEMPLAZO"?"Registrar reemplazo":estadoRecorrido(r)==="PENDIENTE DE RECORRIDO"?"Ver / nuevo recorrido":"Abrir / continuar"}</button>\${isAdmin()?\`<button class="btn btn-secondary btn-small" onclick="eliminarAuditoria('\${r.id}')">Eliminar</button>\`:""}</div>\`).join("")||'<div class="muted">No hay auditorías abiertas.</div>';filtrarAbiertas();}catch(e){el.innerHTML=\`<div class="warning">Sin conexión. Puedes recuperar borradores guardados en este dispositivo desde el botón de abajo.</div>\`;}finally{const locales=await listarBorradoresLocales().catch(()=>[]);const respaldos=(await operacionLocal("listar").catch(()=>[])).filter(x=>x.respaldo_conflicto&&(isAdmin()||normalizarHeader(responsableRecorrido(x))===normalizarHeader(userName())));if(respaldos.length)el.insertAdjacentHTML("afterbegin",\`<div class="warning">Borradores protegidos por conflicto de sincronización: \${respaldos.map(x=>\`<button class="btn btn-secondary btn-small" onclick="descargarRespaldoConflicto('\${x.id}')">Descargar copia \${esc(x.datos?.ue||x.datos?.unidad||"UE")}</button>\`).join(" ")}</div>\`);if(locales.length)el.insertAdjacentHTML("afterbegin",\`<div class="warning">\${locales.length} borrador(es) en este dispositivo, pendientes de sincronizar. \${locales.map(r=>\`<button class="btn btn-secondary btn-small" onclick="abrirBorradorLocal('\${r.id}')">Continuar \${esc(r.datos?.unidad||r.datos?.ue||"UE sin registrar")}</button>\`).join(" ")}</div>\`);}}
 async function eliminarAuditoria(id){
  if(!PortalAuth.isAdmin()) return;
 
@@ -8020,8 +8321,34 @@ async function eliminarAuditoria(id){
     toast("Auditoría eliminada correctamente.");await cargarAbiertas();
   }catch(e){toast("No se pudo eliminar: "+e.message);}
 }
-async function abrirAuditoria(id){try{await cerrarPorInactividad();let {data,error}=await sb.from(TABLE).select("*").eq("id",id).single();if(error)throw error;if(estadoRecorrido(data)==="PENDIENTE DE RECORRIDO"){if(!await qaDialog({title:"Nuevo recorrido",message:"Se conservará la revisión anterior sin modificaciones.",accept:"Iniciar recorrido"}))return;const res=await sb.rpc("emb_abrir_recorrido",{p_id:String(id),p_version:data.updated_at,p_auditor:userName()});if(res.error)throw res.error;data=res.data;}if(!["BORRADOR","EN PROCESO","PENDIENTE DE CONTINUIDAD"].includes(data.estado))return toast("Auditoría cerrada; consulta Reportes.");const p=data.payload||{};audit={recorridos:p.recorridos||[],id:data.id,created_at:data.created_at,version:data.updated_at,estado:data.estado,auditor:data.auditor,datos:data.datos||{},unidad:p.unidad||{},embarque:p.embarque||{},reqMaestro:p.reqMaestro||null,aditamentos:p.aditamentos||{},hallazgos:p.hallazgos||[],fotos:p.fotos||{unidad:[],embarque:[]},observaciones:p.observaciones||""};for(const k of ["unidad","embarque"])for(const f of audit.fotos[k]||[])if(f.url&&!f.data)f.data=f.url;for(const h of audit.hallazgos)for(const f of h.fotos||[])if(f.url&&!f.data)f.data=f.url;if(!prioridadRows.length)await cargarProgramacionCompartida();sincronizarDatosAuditoriaConExcel();registrarParticipacion();renderAudit();irVista("auditoria");consultarRequisitos();scheduleSave();}
-catch(e){toast("No se pudo abrir: "+e.message);}}
+async function abrirAuditoria(id){
+  if(!puedeAuditar()||!await prepararCambioAuditoria())return;
+  try{
+    await cerrarPorInactividad();
+    const {data,error}=await sb.from(TABLE).select("*").eq("id",id).single();if(error)throw error;
+    if(["FINALIZADA","CERRADO EN SISTEMA","CANCELADA"].includes(estadoRecorrido(data)))return toast("Auditoría cerrada; consulta Reportes.");
+    const p=data.payload||{};
+    const registro={recorridos:p.recorridos||[],id:data.id,created_at:data.created_at,version:data.updated_at,estado:data.estado,auditor:data.auditor,folio_auditoria:data.folio_auditoria,resultado:data.resultado,datos:data.datos||{},unidad:p.unidad||{},embarque:p.embarque||{},reqMaestro:p.reqMaestro||null,aditamentos:p.aditamentos||{},hallazgos:p.hallazgos||[],fotos:p.fotos||{unidad:[],embarque:[]},observaciones:p.observaciones||""};
+    if(!prioridadRows.length)await cargarProgramacionCompartida();
+    // Loading programming may close a stale record. Recheck before allowing edits.
+    await verificarVersion(registro);
+    const local=await operacionLocal("leer",id).catch(()=>null);
+    if(local){
+      if(local.version===registro.version&&recorridoEditable(local)&&recorridoEditable(registro)){
+        audit=local;registrarParticipacion();sincronizarDatosAuditoriaConExcel();renderAudit();irVista("auditoria");consultarRequisitos();scheduleSave();return;
+      }
+      if(!await preservarBorradorConflicto(local))return;
+    }
+    audit=registro;
+    if(recorridoEditable()){
+      registrarParticipacion();sincronizarDatosAuditoriaConExcel();
+    }
+    renderAudit();irVista("auditoria");
+    $("estadoGuardado").textContent=recorridoEditable()?"Sincronizado · recorrido actual":"Solo lectura · recorrido anterior";
+    if(recorridoEditable()){consultarRequisitos();scheduleSave();}
+  }catch(e){toast("No se pudo abrir: "+e.message);}
+}
+
 function ventanaAlertas(titulo,contenido,botones){
   return new Promise(resolve=>{
     const modal=document.createElement("dialog");
@@ -8064,9 +8391,9 @@ async function generarAlertasUnidad(decisiones,estados){
     try{
     const respuesta=audit.unidad[nombre]||(alertasPendientes().includes(nombre)?{respuesta:"NO CUMPLE"}:null);if(respuesta?.respuesta!=="NO CUMPLE")continue;
     const h=audit.hallazgos.find(x=>x.origen==="unidad:"+nombre);
-    const clave=audit.id+":"+nombre;
+    const clave=claveAlertaUnidad(audit,nombre);
     const detalle=[TITULOS_DESVIACION[nombre]||nombre,respuesta.observaciones,h?.descripcion_automatica?null:h?.descripcion].filter(Boolean).join(" · ");
-    const row={origen_auditoria:clave,fecha,fecha_hora_evento:hoy.toLocaleString("sv-SE"),nombre:respuesta.verificado_por||userName(),turno:ses.turno||"SIN REGISTRO",cuadrilla:ses.cuadrilla||"SIN REGISTRO",area:ses.area||"EMBARQUES",clasificacion:"TRANSPORTE",hallazgo:detalle.toUpperCase(),ubicacion:d.cortina||"SIN REGISTRO",unidad_envio:d.ue||d.unidad||null,id_transporte:d.eco||null,linea_transportista:d.linea||null,imagenes:[...new Set((h?.fotos||[]).map(f=>f.url).filter(Boolean))]};
+    const row={origen_auditoria:clave,fecha,fecha_hora_evento:hoy.toLocaleString("sv-SE"),nombre:respuesta.verificado_por||audit.datos.auditor_responsable||audit.auditor||userName(),turno:ses.turno||"SIN REGISTRO",cuadrilla:ses.cuadrilla||"SIN REGISTRO",area:ses.area||"EMBARQUES",clasificacion:"TRANSPORTE",hallazgo:detalle.toUpperCase(),ubicacion:d.cortina||"SIN REGISTRO",unidad_envio:d.ue||d.unidad||null,id_transporte:d.eco||null,linea_transportista:d.linea||null,imagenes:[...new Set((h?.fotos||[]).map(f=>f.url).filter(Boolean))]};
     const {error}=await sb.from("Reportes").upsert(row,{onConflict:"origen_auditoria",ignoreDuplicates:true});if(error)throw new Error("Alerta de transporte: "+error.message);
     const {data:r,error:err}=await sb.from("Reportes").select("consecutivo,folio").eq("origen_auditoria",clave).single();if(err)throw err;
     const folio=r.folio||"AC-2627-"+String(r.consecutivo).padStart(3,"0");
@@ -8076,57 +8403,107 @@ async function generarAlertasUnidad(decisiones,estados){
   }
 }
 let cierreAlertasEnCurso=false;
-async function finalizarAuditoria(cerrarEmbarque=false){
- if(cierreAlertasEnCurso)return;
- cierreAlertasEnCurso=true;
- try{await finalizarAuditoriaInterna(cerrarEmbarque);}finally{cierreAlertasEnCurso=false;}
-}
-async function finalizarAuditoriaInterna(cerrarEmbarque=false){
-  if(!audit||!["BORRADOR","EN PROCESO","PENDIENTE DE CONTINUIDAD"].includes(audit.estado))return;
+async function sincronizarActual(){
+  if(!navigator.onLine)throw new Error("Sin conexión. Guarda el avance y reintenta cuando vuelva internet.");
   clearTimeout(saveTimer);
   if(guardadoEnCurso)await guardadoEnCurso;
-  if(!navigator.onLine){await guardarBorradorLocal(audit);toast("Sin conexión: auditoría guardada en el dispositivo. Finaliza cuando vuelva internet.");return;}
-  if(!await qaDialog({title:cerrarEmbarque?"Finalizar embarque":cargaCompleta(audit.datos)?"Finalizar auditoría":"Finalizar recorrido",message:cerrarEmbarque?"Se cerrará el embarque definitivamente con el porcentaje documentado, sin modificarlo.":cargaCompleta(audit.datos)?"La carga está al 100%. Se cerrará la auditoría.":"Se guardará este recorrido y podrá iniciarse otro.",accept:"Confirmar cierre"}))return;
-  if(cargaCompleta(audit.datos)&&audit.datos.data_logger==="SÍ"&&(!audit.datos.logger_serie_1||!audit.datos.logger_serie_2||audit.datos.logger_serie_1===audit.datos.logger_serie_2||["logger_inicio","logger_final"].some(k=>!(audit.fotos[k]||[]).length))){toast("Completa los dos Data Logger y sus evidencias de inicio y final.");return;}
-  const decisiones=await revisarAlertasUnidad();
-  if(decisiones===null)return;
+  if(!recorridoEditable())throw new Error("El recorrido ya no está disponible para edición.");
+  await guardarAhora();
+  if(!$("estadoGuardado").textContent.startsWith("Sincronizado"))throw new Error("No se confirmó el guardado. El avance local se conserva.");
+}
+async function generarPendientesDelRecorrido(){
   const estados=[];
-  audit.datos.decisiones_alertas=decisiones;
-  try{
-    await guardarBorradorLocal(audit);
-    await subirFotos();
-    const hs=audit.hallazgos;
-    const result=!cargaCompleta(audit.datos)||[...CHECK_UNIDAD.map(n=>audit.unidad[n]),...preguntasAplicables(CHECK_EMBARQUE,"embarque",audit.datos).map(n=>audit.embarque[n])].some(x=>!["CUMPLE","NO CUMPLE","NO APLICA"].includes(x?.respuesta))?null:hs.some(x=>x.clasificacion==="CRÍTICO")?"RECHAZADO":hs.some(x=>["MAYOR","MENOR","OBSERVACIÓN"].includes(x.clasificacion))?"LIBERADO CON OBSERVACIÓN":"LIBERADO";
-    const contenido=payload();
-    await guardarAhora();if(!$("estadoGuardado").textContent.startsWith("Sincronizado"))throw new Error("Sincronización pendiente");
+  const decisiones=alertasPendientes().map(nombre=>({nombre,generar:true,motivo:""}));
+  if(decisiones.length){
+    if(!String(audit.datos.ue||audit.datos.unidad||"").trim())throw new Error("La unidad de envío no está identificada.");
     await generarAlertasUnidad(decisiones,estados);
     conservarResultadosAlertas(estados);
-    await guardarBorradorLocal(audit);
-    if(estados.some(x=>x.estado==="Pendiente de confirmar")){await resumenAlertasUnidad("Alertas pendientes · auditoría sin cerrar",estados);return;}
-    audit.datos.cobertura=coberturaAuditoria();audit.datos.historial_turnos=audit.datos.historial_turnos||[];audit.datos.historial_turnos.push({accion:"Cierre",nombre:userName(),fecha:new Date().toISOString()});
-    await guardarAhora();if(!$("estadoGuardado").textContent.startsWith("Sincronizado"))throw new Error("Sincronización pendiente");
-    const {data:folio,error}=await sb.rpc("emb_cerrar_recorrido",{
-      p_version:audit.version,p_estado:cerrarEmbarque?"CIERRE MANUAL":"FINALIZADA",
-      p_id:String(audit.id),p_resultado:result,p_auditor:userName(),
-      p_datos:audit.datos,p_payload:payload(),p_observaciones:audit.observaciones||""
-    });
-    if(error)throw error;
-    if(!/^AU-2627-\\d{4,}$/.test(String(folio||"")))throw new Error("Supabase no devolvió un folio válido.");
-    if(cerrarEmbarque)audit.datos.cierre_embarque="MANUAL";
-    audit.folio_auditoria=folio;
-    audit.estado="FINALIZADA";
-    audit.resultado=result;
-    await eliminarBorradorLocal(audit.id);
-    toast((cerrarEmbarque||cargaCompleta(audit.datos)?"Auditoría finalizada: ":"Recorrido concluido: ")+folio);
-    irVista(cerrarEmbarque||cargaCompleta(audit.datos)?"reportes":"continuar");
-    if(estados.length)await resumenAlertasUnidad("Auditoría finalizada · "+folio,estados);
-  }catch(e){if(estados.length)await resumenAlertasUnidad("Auditoría sin cerrar · resultado de alertas",estados);toast("No se pudo finalizar: "+e.message+". Verifica que el SQL de folios esté instalado.");}
+  }
+  return estados;
 }
+async function rechazarUnidad(){
+  if(cierreAlertasEnCurso||!puedeAuditar()||!recorridoEditable())return;
+  if(!desviacionesUnidad(audit).length)return toast("Marca primero el incumplimiento en el checklist de unidad o el certificado.");
+  if(!String(audit.datos.eco||"").trim())return toast("No se puede rechazar sin identificar la caja física. Actualiza Puertas.");
+  cierreAlertasEnCurso=true;
+  try{
+    const form=await formularioRecorrido({titulo:"Rechazar esta unidad",mensaje:"Se generarán todas las alertas de transporte aún pendientes. Se conservará la inspección y el embarque quedará abierto, esperando una unidad de reemplazo.",aceptar:"Rechazar y generar alertas",campos:[{key:"motivo",label:"Motivo del rechazo",area:true,value:desviacionesUnidad(audit).map(n=>TITULOS_DESVIACION[n]||n).join("; ")}]});
+    if(!form)return;
+    $("vistaAuditoria").inert=true;
+    await sincronizarActual();
+    const estados=await generarPendientesDelRecorrido();
+    await sincronizarActual();
+    if(estados.some(x=>!x.folio)){await resumenAlertasUnidad("Rechazo pendiente · revisa las alertas",estados);return;}
+    const anterior=audit, siguiente=structuredClone(audit),d=siguiente.datos;
+    d.estado_unidad="RECHAZADA";d.flujo_recorrido="ESPERA DE REEMPLAZO";d.motivo_rechazo=form.motivo;
+    d.fin_recorrido=new Date().toISOString();d.accion_recorrido="Unidad rechazada";d.cobertura=coberturaAuditoria();
+    d.historial_turnos=[...(d.historial_turnos||[]),{accion:"Unidad rechazada · "+d.eco,nombre:userName(),fecha:d.fin_recorrido,motivo:form.motivo}];
+    siguiente.estado="PENDIENTE DE CONTINUIDAD";
+    await guardarTransicion(anterior,siguiente);renderAudit();
+    toast("Unidad rechazada · embarque abierto para reemplazo");
+    if(estados.length)await resumenAlertasUnidad("Unidad rechazada · alertas registradas",estados);
+  }catch(e){toast("No se confirmó el rechazo: "+e.message);}finally{$("vistaAuditoria").inert=false;cierreAlertasEnCurso=false;}
+}
+async function finalizarAuditoria(cerrarEmbarque=false){
+  if(cierreAlertasEnCurso||!puedeAuditar()||!recorridoEditable())return;
+  cierreAlertasEnCurso=true;
+  try{await finalizarAuditoriaInterna(cerrarEmbarque);}finally{$("vistaAuditoria").inert=false;cierreAlertasEnCurso=false;}
+}
+async function finalizarAuditoriaInterna(cerrarEmbarque=false){
+  if(!recorridoEditable())return;
+  try{
+    let motivo="";
+    if(cerrarEmbarque){
+      if(bloqueoPorUnidad(audit))return toast("Hay un incumplimiento crítico de la caja o su certificado. Rechaza la unidad o registra una nueva revisión antes de cerrar.");
+      const p=patioActual(audit);
+      if(p?.["TRAILER NUMBER"]&&audit.datos.eco&&!ecoIgual(p["TRAILER NUMBER"],audit.datos.eco))return toast("La caja reportada por Puertas es distinta. Registra el cambio de caja antes de cerrar.");
+      const completo=cargaCompleta(audit.datos);
+      const form=await formularioRecorrido({titulo:"Cerrar embarque definitivamente",mensaje:"Carga documentada: "+(audit.datos.porcentaje_carga||"Sin dato")+". No se podrán iniciar más recorridos. Si otro analista debe continuar, vuelve y usa Terminar mi recorrido.",aceptar:"Confirmar cierre definitivo",campos:[...(!completo?[{key:"motivo",label:"¿Por qué se cierra sin llegar al 100%?",area:true}]:[]),{key:"confirmacion",label:"Escribe CERRAR para confirmar"}],validar:v=>v.confirmacion.toUpperCase()!=="CERRAR"?"Escribe CERRAR para confirmar.":null});
+      if(!form)return;motivo=form.motivo||"Cierre definitivo confirmado por el analista";
+      if(completo&&audit.datos.data_logger==="SÍ"&&(!audit.datos.logger_serie_1||!audit.datos.logger_serie_2||ecoIgual(audit.datos.logger_serie_1,audit.datos.logger_serie_2)||["logger_inicio","logger_final"].some(k=>!(audit.fotos[k]||[]).length)))return toast("Completa los dos Data Logger y sus evidencias de inicio y final.");
+    }else{
+      if(!await qaDialog({title:"Terminar mi recorrido",message:"Se guardarán tus respuestas y fotografías, y se generarán las alertas de transporte pendientes. Tu revisión quedará en solo lectura. El embarque seguirá abierto para un nuevo recorrido, independientemente de su porcentaje de carga.",accept:"Guardar recorrido"}))return;
+    }
+    $("vistaAuditoria").inert=true;
+    await sincronizarActual();
+    const estados=await generarPendientesDelRecorrido();
+    await sincronizarActual();
+    if(estados.some(x=>!x.folio)){await resumenAlertasUnidad("Alertas pendientes · recorrido sin cerrar",estados);return;}
+    const anterior=audit,siguiente=structuredClone(audit),d=siguiente.datos;
+    d.fin_recorrido=new Date().toISOString();d.accion_recorrido=cerrarEmbarque?"Cierre definitivo":"Recorrido terminado";
+    d.cobertura=coberturaAuditoria();d.estado_unidad=estadoValidacionUnidad(siguiente);
+    d.historial_turnos=[...(d.historial_turnos||[]),{accion:d.accion_recorrido,nombre:userName(),fecha:d.fin_recorrido,...(motivo?{motivo}:{})}];
+    if(!cerrarEmbarque){
+      d.flujo_recorrido="PENDIENTE DE RECORRIDO";
+      siguiente.estado="PENDIENTE DE CONTINUIDAD";
+      await guardarTransicion(anterior,siguiente);
+      renderAudit();toast("Recorrido guardado · embarque pendiente de otro recorrido");
+      if(estados.length)await resumenAlertasUnidad("Recorrido guardado · alertas registradas",estados);
+      return;
+    }
+    d.motivo_cierre=motivo;d.flujo_recorrido="CERRADO";d.cierre_embarque="MANUAL";
+    const estimado=resultadoRecorrido(siguiente);
+    const resultado=cargaCompleta(d)||estimado==="RECHAZADO"?estimado:null;
+    const {data:folio,error}=await sb.rpc("emb_cerrar_recorrido",{p_version:anterior.version,p_estado:"CIERRE MANUAL",p_id:String(anterior.id),p_resultado:resultado,p_auditor:userName(),p_datos:d,p_payload:payload(siguiente),p_observaciones:siguiente.observaciones||""});
+    if(error)throw error;
+    if(!/^AU-2627-\\d{4,}$/.test(String(folio||"")))throw new Error("Supabase no devolvió un folio válido. Consulta el registro antes de reintentar.");
+    clearTimeout(saveTimer);
+    siguiente.folio_auditoria=folio;siguiente.estado="FINALIZADA";siguiente.resultado=resultado;
+    audit=siguiente;await eliminarBorradorLocal(siguiente.id).catch(()=>{});
+    toast("Embarque cerrado · "+folio);irVista(PortalAuth.canViewReports()?"reportes":"continuar");
+    if(estados.length)await resumenAlertasUnidad("Embarque cerrado · "+folio,estados);
+  }catch(e){toast("No se confirmó el cierre: "+e.message);}
+}
+
 // Revisión visual: la relación ancho/alto no determina la orientación correcta.
 async function revisarOrientacionPDF(reg){
   const entries=[];
   for(const [k,arr] of Object.entries(reg.fotos||{}))for(const [i,f] of (Array.isArray(arr)?arr:[]).entries())entries.push({f,label:k+" · "+(i+1)});
   for(const [i,h] of (reg.hallazgos||[]).entries())for(const [j,f] of (h.fotos||[]).entries())entries.push({f,label:"Hallazgo "+(i+1)+" · "+(j+1)});
+  for(const [i,r] of (reg.recorridos||[]).entries()){
+    for(const [k,arr] of Object.entries(r.fotos||{}))for(const [j,f] of (Array.isArray(arr)?arr:[]).entries())entries.push({f,label:"Recorrido "+(i+1)+" · "+k+" · "+(j+1)});
+    for(const [h,det] of (r.hallazgos||[]).entries())for(const [j,f] of (det.fotos||[]).entries())entries.push({f,label:"Recorrido "+(i+1)+" · hallazgo "+(h+1)+" · "+(j+1)});
+  }
   const turns=new Map();if(!entries.length)return turns;
   return new Promise(resolve=>{
     const overlay=document.createElement("div");overlay.style.cssText="position:fixed;inset:0;z-index:2147483647;background:#10243dcc;display:flex;align-items:center;justify-content:center;padding:12px";
@@ -8185,9 +8562,11 @@ async function generarPDF(reg=audit){
       }
     }
     encabezado();bloque("DATOS DE AUDITORÍA");
-    fila([["Estado",reg.estado],["Condición inicial",datos.condicion_inicial],["Carga inicial",datos.carga_inicial]]);
+    fila([["Estado",estadoRecorrido(reg)],["Unidad física",datos.eco],["Intento de unidad",intentoUnidad(reg)]]);
     if(datos.cobertura!==undefined)parrafo("Cobertura del checklist",datos.cobertura+"%");
     if(datos.motivo_cierre)parrafo("Motivo de cierre",datos.motivo_cierre);
+    if(datos.estado_unidad)parrafo("Estado de la unidad física",datos.estado_unidad);
+    if(datos.motivo_rechazo)parrafo("Motivo de rechazo de unidad",datos.motivo_rechazo);
     if(datos.historial_turnos?.length){bloque("PARTICIPACIÓN DE ANALISTAS");for(const h of datos.historial_turnos)parrafo(h.accion,h.nombre+" · "+new Date(h.fecha).toLocaleString("es-MX"));}
     fila([["UE / NÚMERO DE EMBARQUE",ue],...(datos.unidad&&String(datos.unidad).trim()!==String(ue).trim()?[["Unidad",datos.unidad]]:[]),["OMP",datos.omp],["Fecha",new Date(fecha).toLocaleDateString("es-MX")]]);
     fila([["Auditor",auditor],["Cliente",datos.cliente],["Línea",datos.linea]]);
@@ -8202,7 +8581,23 @@ async function generarPDF(reg=audit){
         pregunta(CHECK_PREGUNTAS[titulo==="AUDITORÍA DE UNIDAD"?"unidad":"embarque"]?.[nombre]||nombre,d.respuesta||(reg.estado==="CIERRE PARCIAL"?"NO VERIFICADO":"PENDIENTE"),d.observaciones);
       }
     }
-    for(const [i,r] of (reg.recorridos||[]).entries()){bloque("RECORRIDO ANTERIOR "+(i+1));parrafo("Analista",r.auditor);parrafo("Carga",r.datos?.porcentaje_carga);parrafo("Observaciones",r.observaciones);for(const [n,d] of Object.entries(r.embarque||{}))pregunta(CHECK_PREGUNTAS.embarque?.[n]||n,d.respuesta||"PENDIENTE",d.observaciones);await fotosPDF(r.fotos?.embarque||[],"Evidencia del recorrido "+(i+1));for(const h of r.hallazgos||[]){parrafo(h.clasificacion||"Hallazgo",h.descripcion);await fotosPDF(h.fotos||[],"Evidencia de hallazgo");}}
+    for(const [i,r] of (reg.recorridos||[]).entries()){
+      const d=r.datos||{};
+      bloque("RECORRIDO ANTERIOR "+(i+1)+" · UNIDAD "+intentoUnidad(r));
+      fila([["Analista",r.auditor],["Eco",d.eco],["Carga",d.porcentaje_carga]]);
+      fila([["Cortina",d.cortina],["Estado de unidad",d.estado_unidad||"SIN REGISTRO"],["Motivo de cierre",r.accion||d.flujo_recorrido||"Recorrido anterior"]]);
+      if(r.fecha_cierre||d.fin_recorrido)parrafo("Fecha de cierre del recorrido",new Date(r.fecha_cierre||d.fin_recorrido).toLocaleString("es-MX"));
+      if(d.motivo_rechazo)parrafo("Motivo de rechazo",d.motivo_rechazo);
+      if(d.certificado_fumigacion)fila([["Certificado de fumigación",d.certificado_fumigacion],["Vigencia",d.vigencia_fumigacion]]);
+      for(const [section,checks] of [["unidad",r.unidad],["embarque",r.embarque]]){if(!Object.keys(checks||{}).length)continue;bloque("CHECKLIST "+section+" · RECORRIDO "+(i+1));for(const [n,check] of Object.entries(checks))pregunta(CHECK_PREGUNTAS[section]?.[n]||n,check.respuesta||"PENDIENTE",check.observaciones);}
+      if(d.resultados_alertas?.length){bloque("ALERTAS DE TRANSPORTE · RECORRIDO "+(i+1));for(const a of d.resultados_alertas)parrafo(a.nombre,a.folio||a.estado||"Pendiente");}
+      if(d.logger_serie_1||d.logger_serie_2)fila([["Data Logger 1",d.logger_serie_1],["Data Logger 2",d.logger_serie_2]]);
+      for(const [k,v] of Object.entries(r.aditamentos||{}))parrafo(k,typeof v==="object"?JSON.stringify(v):v);
+      parrafo("Observaciones",r.observaciones);
+      for(const [k,arr] of Object.entries(r.fotos||{}))if(arr?.length)await fotosPDF(arr,"Evidencia "+k+" · recorrido "+(i+1));
+      for(const h of r.hallazgos||[]){parrafo(h.clasificacion||"Hallazgo",h.descripcion);await fotosPDF(h.fotos||[],"Evidencia de hallazgo · recorrido "+(i+1));}
+    }
+    if(datos.resultados_alertas?.length){bloque("ALERTAS DE TRANSPORTE · UNIDAD ACTUAL");for(const a of datos.resultados_alertas)parrafo(a.nombre,a.folio||a.estado||"Pendiente");}
     bloque("REQUERIMIENTOS ESPECIALES");
     if(reg.reqMaestro){const r=reg.reqMaestro;for(const [k,v] of [["Papeleta",r.papeleta],["Altura máxima",r.altura_maxima||r.altura_tarima],["Tarima",r.tarima],["Estiba",r.estiba],["Requerimientos",r.requerimientos],["Aditamentos",Array.isArray(r.aditamentos)?r.aditamentos.join(", "):r.aditamentos]])if(v!==null&&v!==undefined&&String(v).trim())parrafo(k,v);}else parrafo("Resultado",datos.estado_consulta_requisitos==="ERROR"?"No se pudo consultar el catálogo de requerimientos especiales.":"SIN REQUERIMIENTOS ESPECIALES DE ACUERDO A LO DOCUMENTADO EN LA OPL 19 VIGENTE.");
     parrafo("Tipo de operación",datos.phc_code==="NO"?"NO APLICA":datos.operacion_envio||"Sin registro");
@@ -8270,12 +8665,12 @@ document.addEventListener("click",e=>{
 async function cargarReportes(){
  if(!PortalAuth.canViewReports()) return;
 const box=$("tablaReportes");box.textContent="Consultando…";try{let q=sb.from(TABLE).select("*").in("estado",["FINALIZADA","CIERRE PARCIAL","CANCELADA"]).order("fecha_cierre",{ascending:false});const {data,error}=await q;if(error)throw error;qaActualizarOpcionesReportes(data||[]);reportRows=(data||[]).filter(r=>{const d=r.datos||{};const val=(id)=>$(id).value.trim().toLowerCase();const dt=r.fecha_cierre?new Date(r.fecha_cierre):new Date(r.created_at);return(!val("fDesde")||dt>=new Date(val("fDesde")+"T00:00:00"))&&(!val("fHasta")||dt<=new Date(val("fHasta")+"T23:59:59"))&&(!val("fCliente")||String(d.cliente||"").toLowerCase().includes(val("fCliente")))&&(!val("fAuditor")||String(r.auditor||"").toLowerCase().includes(val("fAuditor")));});renderReportes();}catch(e){box.innerHTML=\`<div class="warning">\${esc(e.message)}</div>\`;}}
-function renderReportes(){const all=reportRows;$("tablaReportes").innerHTML=\`<table><thead><tr><th>Fecha</th><th>Unidad</th><th>Cliente</th><th>OMP</th><th>Auditor</th><th>Estado</th><th>Resultado</th><th>PDF</th></tr></thead><tbody>\${all.map(r=>\`<tr><td>\${r.fecha_cierre?new Date(r.fecha_cierre).toLocaleDateString():""}</td><td>\${esc(r.datos?.unidad)}</td><td>\${esc(r.datos?.cliente)}</td><td>\${esc(r.datos?.omp)}</td><td>\${esc(r.auditor)}</td><td>\${esc(estadoRecorrido(r))}</td><td>\${esc(r.resultado||"SIN DICTAMEN")}</td><td><button class="btn btn-secondary btn-small" onclick="generarPDFPorId('\${r.id}')">PDF</button></td></tr>\`).join("")}</tbody></table>\`;}
+function renderReportes(){const all=reportRows;$("tablaReportes").innerHTML=\`<table><thead><tr><th>Fecha</th><th>Unidad</th><th>Cliente</th><th>OMP</th><th>Auditor</th><th>Estado</th><th>Resultado</th><th>PDF</th></tr></thead><tbody>\${all.map(r=>\`<tr><td>\${r.fecha_cierre?new Date(r.fecha_cierre).toLocaleDateString():""}</td><td>\${esc(r.datos?.unidad)}</td><td>\${esc(r.datos?.cliente)}</td><td>\${esc(r.datos?.omp)}</td><td>\${esc(r.auditor)}</td><td>\${esc(estadoRecorrido(r))}</td><td>\${esc(r.resultado||(r.datos?.estado_unidad==="RECHAZADA"?"UNIDAD RECHAZADA · SIN DICTAMEN DE EMBARQUE":"SIN DICTAMEN"))}</td><td><button class="btn btn-secondary btn-small" onclick="generarPDFPorId('\${r.id}')">PDF</button></td></tr>\`).join("")}</tbody></table>\`;}
 async function generarPDFPorId(id){const r=reportRows.find(x=>x.id===id);if(!r)return;try{const {data,error}=await sb.from(TABLE).select("*").eq("id",id).single();if(error)throw error;const p=data.payload||{};await generarPDF({...data,...p,datos:data.datos||{},resultado:data.resultado,auditor:data.auditor});}catch(e){toast("No se pudo generar el PDF de esta auditoría: "+e.message);}}
 function limpiarFiltros(){["fDesde","fHasta","fCliente","fAuditor"].forEach(x=>$(x).value="");cargarReportes();}
 function exportarExcel(){
  if(!PortalAuth.isAdmin()) return;
-if(!reportRows.length)return toast("No hay datos para exportar.");const rows=reportRows.map(r=>({FECHA:r.fecha_cierre,UNIDAD:r.datos?.unidad,CLIENTE:r.datos?.cliente,OMP:r.datos?.omp,AUDITOR:r.auditor,LINEA:r.datos?.linea,RESULTADO:r.resultado,HALLAZGOS:(r.payload?.hallazgos||[]).length}));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),"Auditorías");XLSX.writeFile(wb,"Reporte_Auditorias_Embarques.xlsx");}
+if(!reportRows.length)return toast("No hay datos para exportar.");const rows=reportRows.map(r=>({FECHA:r.fecha_cierre,UNIDAD:r.datos?.unidad,CLIENTE:r.datos?.cliente,OMP:r.datos?.omp,AUDITOR:r.auditor,LINEA:r.datos?.linea,RESULTADO:r.resultado,HALLAZGOS:new Set([...(r.payload?.hallazgos||[]),...(r.payload?.recorridos||[]).flatMap(x=>x.hallazgos||[])].map(h=>h.id||h.descripcion)).size,UNIDADES_INSPECCIONADAS:intentoUnidad(r),RECORRIDOS:(r.payload?.recorridos||[]).length+1}));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),"Auditorías");XLSX.writeFile(wb,"Reporte_Auditorias_Embarques.xlsx");}
 async function init(){try{const {error}=await sb.from(TABLE).select("id").limit(1);if(error)throw error;$("conexionEstado").textContent="Sistema disponible"; }catch(e){$("conexionEstado").textContent="No se pudo conectar: "+e.message;}const {data}=await sb.from(TABLE).select("estado");const n=data||[];$("homeStats").innerHTML=[["En proceso",n.filter(x=>x.estado==="EN PROCESO"||x.estado==="BORRADOR").length],["Finalizadas",n.filter(x=>x.estado==="FINALIZADA").length]].map(x=>\`<div class="report-kpi"><span>\${x[0]}</span><b>\${x[1]}</b></div>\`).join("");}
 window.addEventListener("beforeunload",()=>stream?.getTracks().forEach(t=>t.stop()));
 init();
@@ -9556,6 +9951,40 @@ function qaDialog({
 @media(max-width:700px){#vistaAuditoria .data-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}#vistaAuditoria .choice{min-height:44px!important;padding:5px 4px!important}#vistaAuditoria .smo-view-hero,#vistaContinuar .smo-view-hero{padding:8px 10px!important}#vistaAuditoria .card-head{flex-wrap:wrap;gap:4px!important}#vistaAuditoria .card-head small{font-size:10px!important}#vistaAuditoria .check-grid{grid-template-columns:1fr!important}}
 @media(max-width:380px){#vistaContinuar .card-body{grid-template-columns:1fr}#vistaAuditoria .choice{font-size:10px!important}}
 </style>
+<style id="qa-flujo-recorridos-v2">
+#flujoAuditoria{padding:10px 12px;margin:0 0 10px;border-left:4px solid #1e6091}
+#flujoAuditoria.qa-espera{border-left-color:#a10a04}
+#accionesRecorrido[hidden]{display:none!important}
+.qa-flujo-head{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.qa-flujo-head b{font-size:14px;color:#163b60}
+.qa-flujo-meta,.qa-flujo-note{font-size:12px;color:#475569;margin:3px 0}
+.qa-workflow-buttons{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.qa-unidad-acciones{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#f5f8fc;border:1px solid #dae4ef;border-radius:8px;padding:9px;margin:8px 0;color:#244364}
+.qa-unidad-acciones small{flex-basis:100%;font-size:11px;color:#52647a}
+.qa-unidad-acciones #alertasUnidadEstado{font-size:12px;margin-top:2px}
+.qa-reject{background:#a10a04!important;color:white!important;border-color:#a10a04!important}
+.qa-cierre-opciones{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0}
+.qa-cierre-opciones>div{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:8px;border:1px solid #dbe3ec;border-radius:8px}
+.qa-cierre-opciones small{font-size:12px;color:#52647a}
+.qa-historial{margin-top:8px}
+.qa-historial details{border:1px solid #dbe3ec;border-radius:7px;background:#fff;margin:5px 0;padding:7px 9px}
+.qa-historial summary{cursor:pointer;font-size:12px;font-weight:700;color:#1e3f62}
+.qa-historial h4{font-size:12px;color:#1e3f62;margin:10px 0 3px}
+.qa-historial p{margin:3px 0;font-size:12px;overflow-wrap:anywhere}
+.qa-historial .qa-history-photos{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}
+.qa-historial .qa-history-photos img{height:88px;width:108px;object-fit:contain;border-radius:4px;background:#f1f5f9}
+.qa-historial .qa-history-photos a{display:inline-block}
+.qa-rec-modal{width:min(520px,94vw);border:0;border-radius:12px;padding:0;box-shadow:0 15px 60px #0005;color:#18354f}
+.qa-rec-modal::backdrop{background:#172b42a8}
+.qa-rec-modal header{padding:13px 16px;background:#102b4c;color:#fff;font-weight:700}
+.qa-rec-modal form{padding:14px 16px;display:grid;gap:10px}
+.qa-rec-modal label{display:grid;gap:4px;font-size:12px;font-weight:700}
+.qa-rec-modal input,.qa-rec-modal textarea{width:100%;padding:8px;border:1px solid #bac9d9;border-radius:6px;font:inherit}
+.qa-rec-modal p{font-size:13px;margin:0}
+.qa-rec-modal footer{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap}
+@media(max-width:600px){.qa-cierre-opciones{grid-template-columns:1fr}.qa-cierre-opciones .btn{width:100%}.qa-unidad-acciones .qa-workflow-buttons{width:100%}.qa-workflow-buttons .btn{flex:1}.qa-historial .qa-history-photos img{width:88px;height:75px}}
+</style>
+
 `);
 </script>
 </body>
