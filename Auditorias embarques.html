@@ -8000,7 +8000,7 @@ function revisionAcumulada(r){
 function resultadoRecorrido(r){
   if(r.datos?.estado_unidad==="RECHAZADA")return "RECHAZADO";
   const a=revisionAcumulada(r);
-  if(a.hs.some(h=>h.clasificacion==="CRÍTICO")||a.certificado==="NO"||a.certificado==="SÍ"&&a.vigencia==="NO")return "RECHAZADO";
+  if(a.hs.some(h=>h.clasificacion==="CRÍTICO")||a.certificado==="NO"||a.certificado==="SÍ"&&a.vigencia==="NO")return "INCUMPLIMIENTO CRÍTICO · PENDIENTE DE DICTAMEN";
   const respondido=x=>["CUMPLE","NO CUMPLE","NO APLICA"].includes(x?.respuesta);
   const completo=CHECK_UNIDAD.every(n=>respondido(a.unidad[n]))&&preguntasAplicables(CHECK_EMBARQUE,"embarque",r.datos).every(n=>respondido(a.embarque[n]))&&["SÍ","NO REQUIERE"].includes(a.certificado)&&(a.certificado!=="SÍ"||a.vigencia==="SÍ");
   if(!completo)return null;
@@ -8052,7 +8052,7 @@ function renderContinuidad(){
   el.classList.toggle("qa-espera",espera);
   const etiqueta=espera?"UNIDAD RECHAZADA · ESPERANDO REEMPLAZO":edit?"RECORRIDO EN CURSO":estado==="PENDIENTE DE RECORRIDO"?"RECORRIDO GUARDADO · SOLO LECTURA":"RECORRIDO DE "+(responsableRecorrido(audit)||"OTRO ANALISTA")+" · SOLO LECTURA";
   const texto=espera?"La unidad rechazada y sus alertas están guardadas. Registra la nueva caja para volver a validarla."+(audit.datos.motivo_rechazo?" Motivo: "+audit.datos.motivo_rechazo:""):edit?"Tus respuestas y evidencias pertenecen a este recorrido. Al terminarlo quedarán bloqueadas.":"El registro anterior está protegido. Inicia un recorrido propio para continuar.";
-  const acciones=edit?(cambioEco?'<button class="btn btn-secondary btn-small" onclick="iniciarSiguienteRecorrido(true)">Registrar cambio de caja</button>':''):espera?'<button class="btn btn-primary btn-small" onclick="iniciarSiguienteRecorrido(true)">Registrar unidad de reemplazo</button>':'<button class="btn btn-primary btn-small" onclick="iniciarSiguienteRecorrido(false)">Iniciar mi recorrido</button><button class="btn btn-secondary btn-small" onclick="iniciarSiguienteRecorrido(true)">Registrar otra caja</button>';
+  const acciones=["FINALIZADA","CERRADO EN SISTEMA","CANCELADA"].includes(estado)?"":edit?(cambioEco?'<button class="btn btn-secondary btn-small" onclick="iniciarSiguienteRecorrido(true)">Registrar cambio de caja</button>':''):espera?'<button class="btn btn-primary btn-small" onclick="iniciarSiguienteRecorrido(true)">Registrar unidad de reemplazo</button><button class="btn btn-secondary btn-small" onclick="cerrarPorRechazo()">Finalizar por rechazo</button>':'<button class="btn btn-primary btn-small" onclick="iniciarSiguienteRecorrido(false)">Iniciar mi recorrido</button><button class="btn btn-secondary btn-small" onclick="iniciarSiguienteRecorrido(true)">Registrar otra caja</button>';
   // Preserve open history details when a save re-renders.
   const expandidos=[...el.querySelectorAll(".qa-historial details")].map(x=>x.open);
   el.innerHTML='<div class="qa-flujo-head"><b>'+esc(etiqueta)+'</b><div class="qa-workflow-buttons">'+acciones+'</div></div>'+
@@ -8225,7 +8225,7 @@ async function iniciarSiguienteRecorrido(reemplazo=false){
     const estados=await generarPendientesDelRecorrido();
     if(estados.some(x=>!x.folio)){
       if(recorridoEditable(r))await sincronizarActual();
-      else if(ABIERTOS_RECORRIDO.includes(r.estado))await guardarTransicion(r,{...r});
+      // No sobrescribir un recorrido protegido cuando faltan folios.
       await resumenAlertasUnidad("Alertas pendientes · no se inició otro recorrido",estados);return;
     }
     const siguiente=construirSiguiente(r,reemplazo,caja);
@@ -8509,6 +8509,23 @@ async function rechazarUnidad(){
     if(estados.length)await resumenAlertasUnidad("Unidad rechazada · alertas registradas",estados);
   }catch(e){toast("No se confirmó el rechazo: "+e.message);}finally{$("vistaAuditoria").inert=false;cierreAlertasEnCurso=false;}
 }
+async function cerrarPorRechazo(){
+  if(cierreAlertasEnCurso||!puedeAuditar()||!audit||estadoRecorrido(audit)!=="ESPERA DE REEMPLAZO"||audit.datos.estado_unidad!=="RECHAZADA")return;
+  const anterior=audit;
+  cierreAlertasEnCurso=true;
+  try{
+    const form=await formularioRecorrido({titulo:"Finalizar por rechazo",mensaje:"Se cerrará el embarque sin reemplazo, conservando las alertas y evidencias.",aceptar:"Confirmar cierre",campos:[{key:"confirmacion",label:"Escribe CERRAR para confirmar"}],validar:v=>v.confirmacion.toUpperCase()!=="CERRAR"?"Escribe CERRAR para confirmar.":null});
+    if(!form||audit!==anterior)return;
+    await verificarVersion(anterior);
+    const siguiente=structuredClone(anterior),d=siguiente.datos;
+    d.motivo_cierre="Rechazo definitivo sin reemplazo: "+(d.motivo_rechazo||"");d.flujo_recorrido="CERRADO";d.cierre_embarque="MANUAL";
+    d.historial_turnos=[...(d.historial_turnos||[]),{accion:"Cierre por rechazo",nombre:userName(),fecha:new Date().toISOString()}];
+    const {data:folio,error}=await sb.rpc("emb_cerrar_recorrido",{p_version:anterior.version,p_estado:"CIERRE MANUAL",p_id:String(anterior.id),p_resultado:"RECHAZADO",p_auditor:userName(),p_datos:d,p_payload:payload(siguiente),p_observaciones:siguiente.observaciones||""});
+    if(error)throw error;
+    if(!/^AU-2627-\d{4,}$/.test(String(folio||"")))throw new Error("Folio no confirmado. Consulta el registro antes de reintentar.");
+    clearTimeout(saveTimer);await eliminarBorradorLocal(anterior.id).catch(()=>{});audit=null;toast("Embarque cerrado por rechazo · "+folio);irVista(PortalAuth.canViewReports()?"reportes":"continuar");
+  }catch(e){toast("No se confirmó el cierre por rechazo: "+e.message);}finally{cierreAlertasEnCurso=false;}
+}
 async function finalizarAuditoria(cerrarEmbarque=false){
   if(cierreAlertasEnCurso||!puedeAuditar()||!recorridoEditable())return;
   cierreAlertasEnCurso=true;
@@ -8548,7 +8565,7 @@ async function finalizarAuditoriaInterna(cerrarEmbarque=false){
     }
     d.motivo_cierre=motivo;d.flujo_recorrido="CERRADO";d.cierre_embarque="MANUAL";
     const estimado=resultadoRecorrido(siguiente);
-    const resultado=cargaCompleta(d)||estimado==="RECHAZADO"?estimado:null;
+    const resultado=estimado?.startsWith("INCUMPLIMIENTO CRÍTICO")?"RECHAZADO":cargaCompleta(d)||estimado==="RECHAZADO"?estimado:null;
     const {data:folio,error}=await sb.rpc("emb_cerrar_recorrido",{p_version:anterior.version,p_estado:"CIERRE MANUAL",p_id:String(anterior.id),p_resultado:resultado,p_auditor:userName(),p_datos:d,p_payload:payload(siguiente),p_observaciones:siguiente.observaciones||""});
     if(error)throw error;
     if(!/^AU-2627-\\d{4,}$/.test(String(folio||"")))throw new Error("Supabase no devolvió un folio válido. Consulta el registro antes de reintentar.");
