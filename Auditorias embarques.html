@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PortalSMO</title>
-<link rel="preconnect" href="https://mefshrfkdtmvfrcpzumi.supabase.co">
+<link rel="preconnect" href="https://wpitemofrqzjcsetmmim.supabase.co">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<script src="portal-auth.js?v=20261205-loading2">
+<script src="portal-auth-visualizadores-20261222.js">
 </script>
 </head>
 <body>
@@ -6979,7 +6979,7 @@ body.qa-dialog-open{
 \x3cscript>
 const SUPABASE_URL="https://wpitemofrqzjcsetmmim.supabase.co";
 const SUPABASE_KEY="sb_publishable_lHlAJ8Q2lThBAd9oDy69cw_QkSTlJLu";
-const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+const sb=PortalAuth.operationalClient();
 const TABLE="auditorias_embarques", REQ_TABLE="requisitos_omp_embarques", CATALOGO_TABLE="catalogo_requerimientos_opl19", BUCKET="auditorias-embarques", PROGRAMACION_TABLE="programacion_embarques_archivos", PROGRAMACION_BUCKET="auditorias-embarques-programacion";
 const CHECK_UNIDAD=["Dimensiones de la unidad", "Limpieza del piso", "Limpieza de paredes y techo", "Condiciones del piso", "Pared lateral izquierda", "Pared lateral derecha", "Pared frontal", "Condiciones del techo", "Humedad y filtraciones", "Olores extraños", "Presencia de plagas", "Objetos ajenos", "Elementos punzocortantes", "Reparaciones y parches", "Dispositivos de sujeción", "Piso tipo T en unidad refrigerada"];
 const CHECK_EMBARQUE=["Integridad de cajas", "Condiciones del empaque", "Limpieza del producto", "Integridad de tarimas", "Acomodo de cajas", "Cajas sobresalientes", "Altura de estiba", "Tipo de estiba", "Emplayado", "Estabilidad de carga", "Identificación de tarima (LPN)", "Mezcla de productos", "Condiciones por familia", "Daños durante la carga"];
@@ -8690,7 +8690,7 @@ window.addEventListener("beforeunload",()=>stream?.getTracks().forEach(t=>t.stop
 
 async function asegurarAdminEmbarques(){
   if(!isAdmin())throw new Error("Acceso administrativo requerido.");
-  const {data,error}=await PortalAuth.analyticsClient().auth.getSession();
+  const {data,error}=await PortalAuth.primaryClient().auth.getSession();
   const sesion=data?.session;
   if(error||!sesion?.access_token||!isAdmin())throw new Error("Tu sesión del portal expiró. Inicia sesión de nuevo en el portal. El avance local se conserva.");
   return sesion.access_token;

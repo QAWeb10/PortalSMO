@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PortalSMO</title>
-<link rel="preconnect" href="https://mefshrfkdtmvfrcpzumi.supabase.co">
+<link rel="preconnect" href="https://wpitemofrqzjcsetmmim.supabase.co">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<script src="portal-auth.js?v=20261205-loading2"></script>
+<script src="portal-auth-visualizadores-20261222.js"></script>
 </head>
 <body>
 <style>
@@ -3815,7 +3815,7 @@ async function syncFelixDDS(){
  const sources=[];
  const readAll=async(client,table,columns,order)=>{let rows=[];for(let i=0;;i+=500){const {data,error}=await client.from(table).select(columns).order(order).range(i,i+499);if(error)throw error;rows.push(...data);if(data.length<500)return rows;}};
  const alertSource=async()=>{
-  const alertsClient=window.supabase.createClient('https://wpitemofrqzjcsetmmim.supabase.co','sb_publishable_lHlAJ8Q2lThBAd9oDy69cw_QkSTlJLu',{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+  const alertsClient=PortalAuth.operationalClient();
   const months=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
   const [year,month,day]=yesterday.split('-');
   const fecha=day+'-'+months[Number(month)-1]+'-'+year.slice(-2);

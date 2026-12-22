@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PortalSMO</title>
-<link rel="preconnect" href="https://mefshrfkdtmvfrcpzumi.supabase.co">
+<link rel="preconnect" href="https://wpitemofrqzjcsetmmim.supabase.co">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<script src="portal-auth.js?v=20261205-loading2"></script>
+<script src="portal-auth-visualizadores-20261222.js"></script>
 </head>
 <body>
 <style>
@@ -5593,10 +5593,7 @@ html body main.wrap > .row-1 > .card:first-child .card-body .acciones-filtros{
 
 
   const supabaseClient =
-    supabase.createClient(
-      "https://wpitemofrqzjcsetmmim.supabase.co",
-      "sb_publishable_lHlAJ8Q2lThBAd9oDy69cw_QkSTlJLu"
-    );
+    PortalAuth.operationalClient();
 
 
   const BRAND = "#A10A04";

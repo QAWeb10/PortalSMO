@@ -243,7 +243,7 @@ function setup() {
     $('meta').querySelector('[data-key="Fecha"]').textContent = local(now).slice(0, 10);
 }
 let operationalClient;
-const db = () => operationalClient ||= window.supabase.createClient('https://wpitemofrqzjcsetmmim.supabase.co', 'sb_publishable_lHlAJ8Q2lThBAd9oDy69cw_QkSTlJLu', {auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+const db = () => operationalClient ||= window.PortalAuth.operationalClient();
 function receiptCodes(row) {
     let codes = row.codigos;
     if (typeof codes === 'string') { try { codes = JSON.parse(codes); } catch { codes = []; } }

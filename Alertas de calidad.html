@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PortalSMO</title>
-<link rel="preconnect" href="https://mefshrfkdtmvfrcpzumi.supabase.co">
+<link rel="preconnect" href="https://wpitemofrqzjcsetmmim.supabase.co">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<script src="portal-auth.js?v=20261205-loading2"></script>
+<script src="portal-auth-visualizadores-20261222.js"></script>
 </head>
 <body>
 <style>
@@ -3722,10 +3722,7 @@ function cargarDashboardSeleccionado(){
   }
 }
 
-const supabaseClient = supabase.createClient(
- "https://wpitemofrqzjcsetmmim.supabase.co",
- "sb_publishable_lHlAJ8Q2lThBAd9oDy69cw_QkSTlJLu"
-);
+const supabaseClient = PortalAuth.operationalClient();
 
 const SESSION_TIME = 30 * 60 * 1000;  
 
