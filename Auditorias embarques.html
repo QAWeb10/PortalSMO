@@ -8050,14 +8050,7 @@ function formularioRecorrido({titulo,mensaje,campos=[],aceptar="Continuar",valid
     catch(e){modal.remove();reject(e);}
   });
 }
-function snapshotRecorrido(r,accion){
-  const d=structuredClone(r.datos||{});
-  return {id:d.recorrido_id||uid(),auditor:responsableRecorrido(r)||r.auditor,fecha_cierre:d.fin_recorrido||new Date().toISOString(),accion:accion||d.accion_recorrido||"Recorrido guardado",resultado:resultadoRecorrido(r),datos:d,unidad:structuredClone(r.unidad||{}),embarque:structuredClone(r.embarque||{}),reqMaestro:structuredClone(r.reqMaestro||null),aditamentos:structuredClone(r.aditamentos||{}),hallazgos:structuredClone(r.hallazgos||[]),fotos:structuredClone(r.fotos||{}),observaciones:r.observaciones||""};
-}
 function construirSiguiente(r,reemplazo,datosCaja){
-  const anterior=snapshotRecorrido(r,r.datos.accion_recorrido|| (reemplazo?"Cambio de caja":"Cambio de analista / nuevo recorrido"));
-  if(anterior.datos.estado_unidad!=="RECHAZADA")anterior.datos.estado_unidad=estadoValidacionUnidad(r);
-  const historial=[...(r.recorridos||[]),anterior];
   const d=structuredClone(r.datos||{});
   const anteriorEco=d.eco;
   for(const k of ["fin_recorrido","accion_recorrido","motivo_rechazo","cierre_embarque","fuente_cierre","motivo_cierre","cobertura","decisiones_alertas","condicion_inicial","carga_inicial"])delete d[k];
@@ -8078,7 +8071,7 @@ function construirSiguiente(r,reemplazo,datosCaja){
   }
   d.recorrido_id=uid();d.inicio_recorrido=new Date().toISOString();d.flujo_recorrido="EN CURSO";d.estado_unidad="EN REVISIÓN";d.auditor_responsable=userName();
   d.historial_turnos=[...(d.historial_turnos||[]),{accion:reemplazo?"Unidad de reemplazo · "+d.eco:"Nuevo recorrido",nombre:userName(),fecha:d.inicio_recorrido}];
-  return {...r,estado:"EN PROCESO",auditor:userName(),resultado:null,datos:d,recorridos:historial,unidad:{},embarque:{},aditamentos:{},hallazgos:[],fotos,observaciones:"",reqMaestro:structuredClone(r.reqMaestro||null)};
+  return {...r,estado:"EN PROCESO",auditor:userName(),resultado:null,datos:d,recorridos:r.recorridos||[],unidad:{},embarque:{},aditamentos:{},hallazgos:[],fotos,observaciones:"",reqMaestro:structuredClone(r.reqMaestro||null)};
 }
 async function guardarTransicion(anterior,siguiente){
 
@@ -8136,15 +8129,16 @@ async function iniciarSiguienteRecorrido(reemplazo=false){
     }
     const siguiente=construirSiguiente(r,reemplazo,caja);
 
-    if(!ABIERTOS_RECORRIDO.includes(r.estado)){
-      const res=await sb.rpc("emb_abrir_recorrido",{p_id:String(r.id),p_version:r.version,p_auditor:userName()});
-      if(res.error)throw res.error;
-      const remoto=Array.isArray(res.data)?res.data[0]:res.data;
-      if(!remoto?.updated_at)throw new Error("No se confirmó la apertura del recorrido anterior.");
-      r.version=remoto.updated_at;r.estado=remoto.estado;
-      siguiente.folio_auditoria=remoto.folio_auditoria||r.folio_auditoria;
-    }
-    await guardarTransicion(r,siguiente);
+    const {data:remoto,error}=await sb.rpc("emb_iniciar_recorrido",{p_id:String(r.id),p_version:r.version,p_payload:payload(siguiente),p_auditor:userName(),p_alertas:r.datos.resultados_alertas||[]});
+    if(error)throw error;
+    if(!remoto?.updated_at)throw new Error("No se confirmó el recorrido. Consulta nuevamente el registro.");
+    siguiente.version=remoto.updated_at;
+    siguiente.recorridos=remoto.payload.recorridos;
+    siguiente.datos=remoto.datos;
+    audit=siguiente;
+    clearTimeout(saveTimer);
+    await eliminarBorradorLocal(siguiente.id).catch(()=>{});
+    $("estadoGuardado").textContent="Sincronizado · "+new Date().toLocaleTimeString();
     renderAudit();irVista("auditoria");consultarRequisitos();
     toast(reemplazo?"Nueva unidad registrada · inicia su validación":"Nuevo recorrido iniciado · revisión anterior protegida");
   }catch(e){toast("No se inició el nuevo recorrido: "+e.message);}finally{$("vistaAuditoria").inert=false;cierreAlertasEnCurso=false;}
