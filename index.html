@@ -6,7 +6,7 @@
 <title>PortalSMO</title>
 <link rel="preconnect" href="https://wpitemofrqzjcsetmmim.supabase.co">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<script src="portal-auth-visualizadores-20261222.js"></script>
+<script src="portal-auth-smo-gestion-original-20261222.js"></script>
 </head>
 <body>
 <style>
@@ -3885,24 +3885,24 @@ async function administrarUsuarios(){
   document.getElementById('viewerBlocked').textContent=users.filter(u=>u.bloqueado).length;
   for(const u of filtered){
    const tr=document.createElement('tr');
-   for(const [i,value] of [u.nombre,(u.bloqueado?'Bloqueado':'Activo')+(u.sincronizacion==='Ambos proyectos'?'':' · '+u.sincronizacion),u.ultimo_acceso?new Date(u.ultimo_acceso).toLocaleString('es-MX'):'Sin acceso'].entries()){
+   for(const [i,value] of [u.nombre,u.bloqueado?'Bloqueado':'Activo',u.ultimo_acceso?new Date(u.ultimo_acceso).toLocaleString('es-MX'):'Sin acceso'].entries()){
     const td=document.createElement('td');td.textContent=value||'—';
     if(i===0)td.title=u.correo||'';
     if(i===1)td.className=u.bloqueado?'viewerBlocked':'viewerActive';
     tr.append(td);
    }
    const td=document.createElement('td');
-   for(const [action,label] of (u.completo?[['editar','Editar'],['restablecer','Contraseña'],[u.bloqueado?'reactivar':'bloquear',u.bloqueado?'Reactivar':'Bloquear'],['eliminar','Eliminar']]:[['sincronizar','Completar acceso'],[u.bloqueado?'reactivar':'bloquear',u.bloqueado?'Reactivar':'Bloquear'],['eliminar','Eliminar']])){
+   for(const [action,label] of [['editar','Editar'],['restablecer','Contraseña'],[u.bloqueado?'reactivar':'bloquear',u.bloqueado?'Reactivar':'Bloquear'],['eliminar','Eliminar']]){
     const button=document.createElement('button');button.type='button';button.title=label;button.setAttribute('aria-label',label+' '+u.nombre);button.className='viewerAction viewer-'+action;
-    const paths={sincronizar:'<path d="M20 7V3l-4 4m4-4a9 9 0 0 0-15 4M4 17v4l4-4m-4 4a9 9 0 0 0 15-4"/>',editar:'<path d="M12 20h9M16 4l4 4M4 20l4-1L21 6l-4-4L4 15z"/>',restablecer:'<circle cx="8" cy="8" r="5"/><path d="M12 12l9 9m-5-5 3-3m0 6 3-3"/>',bloquear:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V6a4 4 0 0 1 8 0v4"/>',reactivar:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V6a4 4 0 0 1 8 0"/>',eliminar:'<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>'};
+    const paths={editar:'<path d="M12 20h9M16 4l4 4M4 20l4-1L21 6l-4-4L4 15z"/>',restablecer:'<circle cx="8" cy="8" r="5"/><path d="M12 12l9 9m-5-5 3-3m0 6 3-3"/>',bloquear:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V6a4 4 0 0 1 8 0v4"/>',reactivar:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V6a4 4 0 0 1 8 0"/>',eliminar:'<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>'};
     button.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths[action]+'</svg>';button.disabled=busy;button.onclick=()=>operate(action,u);td.append(button);
    }
    tr.append(td);rows.append(tr);
   }
-  status.textContent=filtered.length+' de '+users.length+' visualizadores · '+users.filter(u=>u.completo).length+' en ambos proyectos';
+  status.textContent=filtered.length+' de '+users.length+' visualizadores';
  }
  async function load(){
-  status.textContent='Consultando ambos proyectos…';users=[];create.disabled=true;rows.replaceChildren();
+  status.textContent='Consultando usuarios de SMO…';users=[];create.disabled=true;rows.replaceChildren();
   try{const result=await PortalAuth.manageUsers({accion:'listar'});users=result.usuarios;render();create.disabled=false;}
   catch(e){status.textContent='No se pudo consultar: '+e.message;}
  }
@@ -3914,17 +3914,17 @@ async function administrarUsuarios(){
    if(['crear','editar'].includes(accion)){
     const r=await ask({title:'Nombre del visualizador',input:'text',inputValue:u?.nombre||'',inputValidator:v=>v.trim().length<3||v.trim().length>100?'Escribe entre 3 y 100 caracteres':undefined});if(!r.isConfirmed)return;body.nombre=r.value;
    }
-   if(['crear','restablecer','sincronizar'].includes(accion)){
-    const r=await ask({title:accion==='sincronizar'?'Nueva contraseña para ambos proyectos':'Contraseña nueva',input:'password',inputValidator:v=>v.length<16||v.length>72?'Usa entre 16 y 72 caracteres':undefined});if(!r.isConfirmed)return;body.password=r.value;
+   if(['crear','restablecer'].includes(accion)){
+    const r=await ask({title:'Contraseña nueva',input:'password',inputValidator:v=>v.length<16||v.length>72?'Usa entre 16 y 72 caracteres':undefined});if(!r.isConfirmed)return;body.password=r.value;
    }
    if(['eliminar','bloquear','reactivar'].includes(accion)){
     const r=await ask({title:accion==='eliminar'?'¿Eliminar definitivamente?':accion==='bloquear'?'¿Bloquear usuario?':'¿Reactivar usuario?',text:u.nombre,icon:'warning'});if(!r.isConfirmed)return;body.confirmar=accion==='eliminar';
    }
    const result=await PortalAuth.manageUsers(body);
-   if(['crear','restablecer','sincronizar'].includes(accion)){
+   if(['crear','restablecer'].includes(accion)){
     // Las credenciales solo existen en memoria durante esta operación.
     const nombre=result.nombre||body.nombre?.trim().replace(/\s+/g,' ').toUpperCase()||u?.nombre||'';
-    const mensaje=['Acceso al Portal de Calidad SMO','','Usuario: '+(result.correo||nombre),'Contraseña: '+body.password,'','Portal: https://qaweb10.github.io/PortalSMO/'].join('\\n');
+    const mensaje=['Acceso al Portal de Calidad SMO','','Usuario: '+(result.correo||u?.correo||nombre),'Contraseña: '+body.password,'','Portal: https://qaweb10.github.io/PortalSMO/'].join('\\n');
     await ask({icon:'success',title:'Operación completada',html:'<textarea id="viewerCredentials" readonly rows="7" style="width:100%;box-sizing:border-box;font:inherit"></textarea><button id="viewerCopyCredentials" type="button" style="margin-top:12px;padding:10px 18px;background:#17354e;color:white;border:0;border-radius:8px;cursor:pointer">Copiar credenciales</button><p id="viewerCopyStatus" aria-live="polite"></p>',showCancelButton:false,didOpen:()=>{
      const popup=Swal.getPopup();const field=popup.querySelector('#viewerCredentials');const feedback=popup.querySelector('#viewerCopyStatus');field.value=mensaje;
      popup.querySelector('#viewerCopyCredentials').onclick=async()=>{
