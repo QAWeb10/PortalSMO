@@ -8,7 +8,8 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;',
 const statusList = ['Pendiente','Programado','Confirmado','Realizado','Rechazado','Cancelado','Dividido','No se trabaja'];
 const types = ['Apoyo operativo','Falta de analista','Vacaciones','Incapacidad','Permiso','Falta / ausencia','Capacitación','Otra'];
 const committed = ['Programado','Confirmado','Realizado'];
-const CHANGE_DATE = '2026-12-28';
+const SHIFT_HOURS_FROM = '2026-12-28';
+const ROTATION_START = '2027-01-02', ROTATION_END='2027-12-31';
 const shifts = {
   '1T':{class:'s1',label:'Primer turno'},
   '2T':{class:'s2',label:'Segundo turno'},
@@ -16,6 +17,12 @@ const shifts = {
   D:{class:'dl',label:'Descanso normal'},
   DL:{class:'worked-rest',label:'Descanso laborado'},
   VAC:{class:'vac',label:'Vacaciones'},
+  INC:{class:'absence-code',label:'Incapacidad'},
+  PER:{class:'absence-code',label:'Permiso'},
+  FAL:{class:'absence-code',label:'Falta / ausencia'},
+  CAP:{class:'absence-code',label:'Capacitación'},
+  AUS:{class:'absence-code',label:'Otra ausencia'},
+  NT:{class:'unknown',label:'No se trabaja'},
   ND:{class:'unknown',label:'Sin horario'}
 };
 const BASE_SHIFT_CODES=['1T','2T','3T','D','VAC','ND'];
@@ -27,8 +34,8 @@ const CLOSED_SHIFTS={
   '2026-12-31':['3T'],
   '2027-01-01':['1T','2T','3T']
 };
-const STAFF_ALIASES={A8:'GP',A9:'GA',A10:'IC',B8:'JM',B9:'N1',B10:'CC',C8:'AB',C9:'JG',C10:'N2'};
-function isClosedShift(date,code){return (CLOSED_SHIFTS[date]||[]).includes(code)}
+const LEGACY_ALIASES={A8:'GP',A9:'GA',A10:'IC',B8:'JM',B9:'N1',B10:'CC',C8:'AB',C9:'JG',C10:'N2'};
+function isClosedShift(date,code){return CLOSED_SHIFTS[date]?.length===3||(CLOSED_SHIFTS[date]||[]).includes(code)}
 function closedOverlap(i){
   const r=interval(i);if(!r)return null;
   for(const [date,codes] of Object.entries(CLOSED_SHIFTS))for(const code of codes){
@@ -46,7 +53,7 @@ function applyClosures(data){
   }
 }
 function shiftSpec(code,date){
-  const modern=date>=CHANGE_DATE,secondEnd=modern?'22:00':'21:30';
+  const modern=date>=SHIFT_HOURS_FROM,secondEnd=modern?'22:00':'21:30';
   return code==='1T'?{...shifts[code],start:'06:00',end:'14:00'}:
     code==='2T'?{...shifts[code],start:'14:00',end:secondEnd}:
     code==='3T'?{...shifts[code],start:secondEnd,end:'06:00'}:shifts[code]||shifts.ND
@@ -66,7 +73,7 @@ function migrateData(data){
     for(const map of Object.values(x.calendar||{}))for(const id of Object.keys(map))if(map[id]==='DL')map[id]='D';
     for(const map of Object.values(x.overrides||{}))for(const id of Object.keys(map))if(map[id]==='DL')map[id]='D';
     for(const i of x.incidents||[]){
-      if(i.source==='Excel'&&i.date>=CHANGE_DATE&&['Pendiente','Programado'].includes(i.status)&&!i.updated&&(i.start==='21:30'||i.end==='21:30')){
+      if(i.source==='Excel'&&i.date>=SHIFT_HOURS_FROM&&['Pendiente','Programado'].includes(i.status)&&!i.updated&&(i.start==='21:30'||i.end==='21:30')){
         if(i.start==='21:30')i.start='22:00';
         if(i.end==='21:30')i.end='22:00';
         i.notes=(i.notes?i.notes+' · ':'')+'Horario ajustado por cambio a 22:00 desde 28-dic.';
@@ -81,11 +88,11 @@ function migrateData(data){
     }
     for(const p of x.staff)if(p.id==='EXT-FM'||normalize(p.name)==='FELIX MONTOYA')p.id='FM17';
     for(const i of x.incidents||[]){if(i.assigned==='EXT-FM')i.assigned='FM17';if(i.absent==='EXT-FM')i.absent='FM17'}
-    for(const p of x.staff)if(STAFF_ALIASES[p.id])p.alias??=STAFF_ALIASES[p.id];
+    for(const p of x.staff)if(LEGACY_ALIASES[p.id])p.alias??=LEGACY_ALIASES[p.id];
   }
   if((x.schemaVersion||1)<4){
     for(const [d,original] of Object.entries(INITIAL.calendar)){
-      if(d>=CHANGE_DATE)continue;
+      if(d>=SHIFT_HOURS_FROM)continue;
       if(!x.calendar[d])x.calendar[d]=historicalForStaff(original,x.staff);
       else if(x.source?.name==='TURNOS 2027 TE.xlsx'&&['2026-12-24','2026-12-25'].includes(d)){
         for(const p of x.staff)if(!p.external&&original[p.id]==='ND'&&x.calendar[d][p.id]==='D')x.calendar[d][p.id]='ND';
@@ -93,16 +100,9 @@ function migrateData(data){
     }
     x.source.historic=INITIAL.source.historic;x.source.first=Object.keys(x.calendar).sort()[0]
   }
-  // Extend the original imported schedule without overwriting saved edits or other imports.
-  if(x.source?.name===INITIAL.source.name && x.source.last==='2027-09-05'){
-    for(const [date,row] of Object.entries(INITIAL.calendar)){
-      if(date<'2027-09-06'||x.calendar[date])continue;
-      x.calendar[date]=historicalForStaff(row,x.staff);
-    }
-    x.source.last='2027-12-31';x.source.projectedFrom='2027-09-06';
-  }
   x.settings={...defaultRules,...x.settings,rest:Math.max(12,Number(x.settings?.rest)||12)};
   delete x.settings.maxContinuous;delete x.settings.allowThirdEntry;
+  if(!x.staff.some(isFelix))x.staff.push({id:'FM17',name:'Félix Montoya',external:true,active:false});
   x.schemaVersion=4;applyClosures(x);return x
 }
 
@@ -155,7 +155,7 @@ function validState(x){
 }
 let pendingSnapshot=null, saving=false, revision=window.TURNOS_REVISION, saveFailed=false;
 function syncStatus(message){const el=document.getElementById('syncStatus');el.textContent=message;el.dataset.state=saveFailed?'error':saving&&message==='Guardando…'?'busy':'ok';document.getElementById('retrySync').hidden=!saveFailed;}
-function persist(){pendingSnapshot=clone(state);saveFailed=false;flushSave();}
+function persist(){resetStaffing();syncVacancy();const released=releaseConflictingCoverage();if(released)toast(released+' cobertura(s) liberadas por ausencia.',true);pendingSnapshot=clone(state);saveFailed=false;flushSave();}
 async function flushSave(){
   if(saving||!pendingSnapshot)return;
   saving=true;syncStatus('Guardando…');
@@ -172,8 +172,17 @@ window.addEventListener('beforeunload',e=>{if(saving||pendingSnapshot){e.prevent
 function person(id){return state.staff.find(p=>p.id===id)}
 function personName(id){return person(id)?.name || '—'}
 function staffList(){return state.staff.filter(p=>!p.external)}
-function activeStaff(){return staffList().filter(p=>p.active && !/^NUEVO\b/i.test(p.name))}
-function activeForRecommendation(p){return p && p.active&&!p.external&&!/^NUEVO\b/i.test(p.name)}
+function activeStaff(){return staffList().filter(p=>p.active && !/^NUEVO\b/i.test(p.name)&&!vacancyName(p.name))}
+function isFelix(p){
+  return !!p&&(['FM17','EXT-FM'].includes(p.id)||normalize(p.name).replace(/\s+/g,' ')==='FELIX MONTOYA')
+}
+function weekendFirst(i){
+  const date=operationDate(i);
+  if(!validDate(date)||![0,6].includes(new Date(date+'T00:00:00Z').getUTCDay()))return false;
+  const r=interval(i),t=shiftRange('1T',date);
+  return !!r&&r.start===t.start&&r.end===t.end
+}
+function activeForRecommendation(p){if(isFelix(p))return p.weekendSupport!==false;return p && p.active&&!p.external&&!/^NUEVO\b/i.test(p.name)&&!vacancyName(p.name)}
 function iso(d){return new Date(d*86400000).toISOString().slice(0,10)}
 function dayNum(d){return Date.parse(d+'T00:00:00Z')/86400000}
 function validDate(d){return /^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(dayNum(d))&&iso(dayNum(d))===d}
@@ -210,8 +219,35 @@ function initialMonth(){return currentOperationalDay().slice(0,7)}
 
 
 
+function dayAbsences(date,id){
+  const window={start:dayNum(date)*1440+360,end:dayNum(date)*1440+1800};
+  return state.incidents.filter(i=>i.absent===id&&!['Cancelado','Rechazado','Dividido','No se trabaja'].includes(i.status)&&interval(i)&&overlaps(interval(i),window)&&!closedOverlap(i)?.whole);
+}
+function absenceText(i){return (i.reason||i.type||'Ausencia')+' · '+i.start+'–'+i.end}
+function absenceCode(i){
+  const codes={'VACACIONES':'VAC','INCAPACIDAD':'INC','PERMISO':'PER','FALTA / AUSENCIA':'FAL','FALTA DE ANALISTA':'FAL','CAPACITACION':'CAP'};
+  return codes[normalize(i.reason)]||codes[normalize(i.type)]||'AUS';
+}
+function fullAbsenceCode(date,id){
+  const base=effective(date,id),t=shiftRange(base,date);
+  if(isClosedShift(date,base))return null;
+  const abs=dayAbsences(date,id);
+  if(base==='VAC')return 'VAC';
+  if(!t)return null;
+  const full=abs.find(i=>{const r=interval(i);return r.start<=t.start&&r.end>=t.end});
+  if(full)return absenceCode(full);
+  let cursor=t.start;
+  for(const part of abs.map(interval).sort((a,b)=>a.start-b.start)){
+    if(part.start>cursor)break;
+    cursor=Math.max(cursor,part.end)
+  }
+  return cursor>=t.end&&abs.length?absenceCode(abs[0]):null;
+}
 function roleDayCode(date,id){
   const raw=effective(date,id);
+  if(CLOSED_SHIFTS[date]?.length===3)return 'NT';
+  if(vacancyName(personName(id)))return raw;
+  const absence=fullAbsenceCode(date,id);if(absence)return absence;
   if(raw==='D' && state.incidents.some(i=>i.assigned===id&&committed.includes(i.status)&&!closedOverlap(i)?.whole&&operationDate(i)===date&&assignmentKind(person(id),i)==='DL'))return 'DL';
   return raw
 }
@@ -234,8 +270,14 @@ function monthLabel(m){
   const v=new Intl.DateTimeFormat('es-MX',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(m+'-01T00:00:00Z'));return v[0].toUpperCase()+v.slice(1)
 }
 function initials(name){return String(name).split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase()}
-function effective(date,id){return state.overrides?.[date]?.[id]??state.calendar?.[date]?.[id]??null}
-function dateKnown(date){return Boolean(state.calendar?.[date])}
+function manualDecember(date){return date>='2026-12-01'&&date<='2026-12-31'}
+function effective(date,id){
+  const manual=state.overrides?.[date]?.[id];
+  if(manual!=null)return manual;
+  if(manualDecember(date))return null;
+  return state.calendar?.[date]?.[id]??null
+}
+function dateKnown(date){return manualDecember(date)||Boolean(state.calendar?.[date])}
 function weekStart(date){const n=dayNum(date);return iso(n-((new Date(n*86400000).getUTCDay()+6)%7))}
 function regularIntervals(p,startDay,endDay){
   const list=[];
@@ -281,12 +323,15 @@ function evaluate(p,i,additional=[]){
   if(!activeForRecommendation(p))return fail(p.external?'Personal externo al rol':'No habilitado');
   if(!r)return fail('Horario de incidencia incompleto');
   if(i.status==='No se trabaja'||closedOverlap(i))return fail('Turno sin operación: no se trabaja');
+  const support=isFelix(p);
+  if(support&&!weekendFirst(i))return fail('Solo primer turno completo de sábado o domingo');
   if(validateRole(i))return fail('Fecha fuera del rol evaluable');
   const startDay=Math.floor(r.start/1440),endDay=Math.floor((r.end-1)/1440);
   const minimumRest=Math.max(12,Number(state.settings.rest)||12);
   const margin=Math.max(1,Math.ceil(minimumRest/24)),horizon=Math.max(2,margin+1);
-  for(let d=startDay-margin;d<=endDay+margin;d++)if(!effective(iso(d),p.id)||effective(iso(d),p.id)==='ND')return fail('Horario sin validar');
+  if(!support)for(let d=startDay-margin;d<=endDay+margin;d++)if(CLOSED_SHIFTS[iso(d)]?.length!==3&&(!effective(iso(d),p.id)||effective(iso(d),p.id)==='ND'))return fail('Horario sin validar');
   if(i.absent===p.id)return fail('Es la persona ausente');
+  if(absenceConflict(p.id,i))return fail('Vacaciones o ausencia incompatible con la cobertura');
   for(let d=startDay;d<=endDay;d++)if(effective(iso(d),p.id)==='VAC')return fail('Vacaciones');
   const absences=state.incidents.filter(x=>x.id!==i.id&&x.absent===p.id&&!['Cancelado','Rechazado','Dividido','No se trabaja'].includes(x.status));
   if(absences.some(x=>{let a=interval(x);return a&&overlaps(a,r)}))return fail('Tiene otra incidencia de ausencia');
@@ -298,7 +343,10 @@ function evaluate(p,i,additional=[]){
   const h=duration(i);
   if(prevShift&&nextShift)return fail('No se permite unir dos turnos con tiempo extra');
   let maxContinuous;
-  if(prevShift){
+  if(support){
+    result.coverage='Apoyo de fin de semana';
+    maxContinuous=h;
+  }else if(prevShift){
     result.coverage='Salida';
     if(prevShift.shift==='2T')return fail('2T: no puede salir después de su turno');
     if(h!==4)return fail('Salida: cubrir exactamente 4 horas (1T hasta 18:00 o 3T hasta 10:00)');
@@ -340,7 +388,7 @@ function evaluate(p,i,additional=[]){
 }
 
 function recommendations(i,additional=[]){
-  return staffList().map(p=>evaluate(p,i,additional)).sort((a,b)=>{
+  return state.staff.filter(p=>isFelix(p)?weekendFirst(i):!p.external).map(p=>evaluate(p,i,additional)).sort((a,b)=>{
     if(a.ok!==b.ok)return a.ok?-1:1;
     if(!a.ok)return a.person.active!==b.person.active?(a.person.active?-1:1):a.person.name.localeCompare(b.person.name,'es');
     const delta=a.load.monthHours-b.load.monthHours;if(Math.abs(delta)>1e-7)return delta;
@@ -351,6 +399,7 @@ function recommendations(i,additional=[]){
 }
 function assignmentKind(p,i){
   if(!p)return 'TE';
+  if(isFelix(p)&&weekendFirst(i))return 'Apoyo';
   const r=interval(i),date=operationDate(i);if(!r)return 'TE';
   const basic=effective(date,p.id),regular=regularIntervals(p,Math.floor(r.start/1440)-1,Math.floor((r.end-1)/1440)+1);
   if(regular.some(x=>x.end===r.start))return 'Salida';
@@ -371,12 +420,9 @@ function suggestSplit(i){
   let at=fromMinute(cut);
   const a={...i,id:-i.id*2,start:i.start,end:at.time,assigned:'',status:'Pendiente'};
   const b={...i,id:-i.id*2-1,date:at.date,start:at.time,end:i.end,assigned:'',status:'Pendiente'};
-  let candidatesA=recommendations(a).filter(x=>x.ok),best=null;
-  for(let ca of candidatesA){
-    const booking={...a,assigned:ca.person.id,status:'Programado'};
-    const candidatesB=recommendations(b,[booking]).filter(x=>x.ok&&x.person.id!==ca.person.id);
-    if(candidatesB.length){best={first:a,second:b,one:ca,two:candidatesB[0]};break}
-  }
+  const one=recommendations(a).find(x=>x.ok);
+  const two=recommendations(b).find(x=>x.ok);
+  const best=one||two?{first:a,second:b,one,two}:null;
   return best
 }
 
@@ -393,7 +439,86 @@ function navRender(){
   document.querySelectorAll('[data-icon]').forEach(e=>e.innerHTML=icon(e.dataset.icon,16));
 }
 function pageHead(title,sub,actions=''){return '<div class="page-heading"><div><h1>'+esc(title)+'</h1>'+(sub?'<p>'+esc(sub)+'</p>':'')+'</div><div class="header-actions">'+actions+'</div></div>'}
-function monthly(){return state.incidents.filter(i=>operationDate(i).startsWith(month))}
+let incidentFrom='',incidentTo='';
+function incidentFolio(i){return i.parentId??i.id}
+function groupIncidents(rows){
+  const groups=new Map();
+  for(const i of rows){
+    const key=String(incidentFolio(i));
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(i)
+  }
+  return Array.from(groups.values(),parts=>parts.sort((a,b)=>a.date.localeCompare(b.date)||a.start.localeCompare(b.start)));
+}
+function monthly(){
+  const parents=new Set(state.incidents.filter(i=>i.parentId!=null).map(i=>String(i.parentId)));
+  return state.incidents.filter(i=>{
+    if(parents.has(String(i.id)))return false;
+    const d=operationDate(i);
+    return incidentFrom||incidentTo?(!incidentFrom||d>=incidentFrom)&&(!incidentTo||d<=incidentTo):d.startsWith(month)
+  })
+}
+function vacancyName(name){return /^(?:SIN[\s_-]*ANALISTA|NUEVO)[\s_-]*0*1$/.test(normalize(name))}
+function vacancyIncident(i){
+  return i.source==='Vacante automática'||/^SIN ANALISTA\s*1$/.test(normalize(i.reason))||
+    (vacancyName(personName(i.absent))&&normalize(i.type)==='FALTA DE ANALISTA')
+}
+function syncVacancy(today=currentOperationalDay()){
+  const vacancies=staffList().filter(p=>vacancyName(p.name));
+  const expected=new Map();
+  for(const p of vacancies)for(const date of Object.keys(state.calendar).sort()){
+    if(date<ROTATION_START||date>ROTATION_END)continue;
+    const code=effective(date,p.id);
+    if(!TURN_CODES.includes(code)||isClosedShift(date,code))continue;
+    const {start,end}=shiftSpec(code,date);
+    expected.set(p.id+'|'+date,{date,start,end,absent:p.id});
+  }
+  const retired=new Set(),existing=new Set();
+  for(const i of state.incidents){
+    if(i.parentId!=null||!vacancyIncident(i)||i.status==='No se trabaja')continue;
+    const date=operationDate(i),key=i.absent+'|'+date;
+    const wanted=expected.get(key);
+    if(!wanted||wanted.start!==i.start||wanted.end!==i.end){
+      if(date>=today&&date<=ROTATION_END&&i.status!=='Realizado')retired.add(i.id);
+      continue
+    }
+    if(!['Cancelado','Rechazado'].includes(i.status))existing.add(key)
+  }
+  if(retired.size)state.incidents=state.incidents.filter(i=>!retired.has(i.id)&&!retired.has(i.parentId));
+  for(const [key,slot] of expected){
+    if(existing.has(key))continue;
+    state.incidents.push({...slot,id:state.nextId++,type:'Falta de analista',reason:'Sin analista 1',assigned:'',status:'Pendiente',source:'Vacante automática',notes:''});
+  }
+}
+function changeStaffName(p,name,day=currentOperationalDay()){
+  const filling=vacancyName(p.name)&&!vacancyName(name);
+  if(filling){
+    const ids=new Set(state.incidents.filter(i=>i.absent===p.id&&vacancyIncident(i)&&operationDate(i)>=day&&i.status!=='Realizado'&&i.status!=='No se trabaja').map(i=>i.id));
+    state.incidents=state.incidents.filter(i=>!ids.has(i.id)&&!ids.has(i.parentId));
+    p.filledFrom=day;
+  }
+  p.name=name;
+  if(vacancyName(name))delete p.filledFrom;
+  return filling
+}
+function hasManualAbsence(date,id){
+  return dayAbsences(date,id).some(x=>!vacancyName(personName(id))||!vacancyIncident(x))
+}
+function absenceConflict(id,i){
+ const r=interval(i);if(!r)return false;
+ for(let d=dayNum(operationDate(i));d<=Math.floor((r.end-1)/1440);d++)if(effective(iso(d),id)==='VAC')return true;
+ return state.incidents.some(x=>x.id!==i.id&&x.absent===id&&!['Cancelado','Rechazado','Dividido','No se trabaja'].includes(x.status)&&interval(x)&&(overlaps(interval(x),r)||(absenceCode(x)==='VAC'&&operationDate(x)===operationDate(i))));
+}
+function releaseConflictingCoverage(){
+ const released=[];for(const i of state.incidents)if(i.assigned&&['Programado','Confirmado'].includes(i.status)&&absenceConflict(i.assigned,i)){
+   i.assigned='';i.status='Pendiente';i.updated=new Date().toISOString();released.push(i.parentId);
+ }
+ for(const id of new Set(released))reuniteShift(id);
+ return released.length;
+}
+const roleAbsenceTypes={VAC:'Vacaciones',INC:'Incapacidad',PER:'Permiso',FAL:'Falta / ausencia',CAP:'Capacitación',AUS:'Otra'};
+function incidentNavigation(){return '<div class="role-toolbar incident-navigation"><div class="role-toolbar-left">'+button('','prev-month','left','icon-btn','aria-label="Mes anterior"')+monthControl()+button('','next-month','chevron','icon-btn','aria-label="Mes siguiente"')+button('Hoy','incident-today','','btn small')+button('Todas','incident-all','','btn small')+'</div><div class="incident-query"><label>Desde<input type="date" id="incidentFrom" value="'+esc(incidentFrom)+'"></label><label>Hasta<input type="date" id="incidentTo" value="'+esc(incidentTo)+'"></label>'+quickFilter('absent','incidentPerson')+quickFilter('reason','incidentReason')+button('Restablecer','incident-reset','refresh','btn small')+'</div></div>'}
+
 
 let schedulePerson="", rangeStart="", rangeEnd="";
 function monthlyCalendar(){
@@ -402,11 +527,11 @@ function monthlyCalendar(){
   const staff=staffList().filter(p=>(!onlyActive||p.active)&&(!schedulePerson||p.id===schedulePerson));
   const header=dates.map(d=>{let dt=new Date(d+'T00:00:00Z'),weekend=[0,6].includes(dt.getUTCDay()),wd='D L M M J V S'.split(' ')[dt.getUTCDay()];const closed=CLOSED_SHIFTS[d];return '<th class="'+(weekend?'weekend ':'')+(closed?'has-closure':'')+'"'+(closed?' title="No se trabaja: '+closed.join(', ')+'"':'')+'><button class="date-cell-button" data-action="calendar-day" data-date="'+d+'" type="button" aria-label="Ver '+dateLabel(d,true)+'">'+wd+'<span>'+(scheduleMode==='range'?d.slice(8)+'/'+d.slice(5,7):dt.getUTCDate())+'</span>'+(closed?'<small class="nt-header">NT</small>':'')+'</button></th>'}).join('');
   const body=staff.map(p=>'<tr><td class="person">'+esc(p.name)+'<small>'+esc(p.id)+(p.active?'':' · No habilitado')+'</small></td>'+dates.map(d=>{
-    const code=roleDayCode(d,p.id),sp=shifts[code]||shifts.ND,over=state.overrides?.[d]?.[p.id]!=null,te=dayExtra(d,p.id),closed=isClosedShift(d,effective(d,p.id));
-    return '<td><button type="button" class="cal-btn shift '+sp.class+(over?' override':'')+(te.length?' has-extra':'')+(closed?' closed-shift':'')+'" title="'+esc(p.name+' · '+dateLabel(d,true)+' · '+sp.label+(closed?' · NO SE TRABAJA (turno programado)':'')+(te.length?' · TE '+te.map(i=>i.start+'–'+i.end).join(', '):'')+(over?' (ajuste manual)':''))+'" '+(dateKnown(d)?'data-action="edit-shift" data-id="'+esc(p.id)+'" data-date="'+d+'"':'disabled')+'>'+esc(code||'—')+(closed?'<span class="nt-dot" aria-label="No se trabaja"></span>':'')+'</button></td>'
+    const code=roleDayCode(d,p.id),sp=shifts[code]||shifts.ND,over=state.overrides?.[d]?.[p.id]!=null,te=dayExtra(d,p.id),closed=isClosedShift(d,effective(d,p.id)),abs=dayAbsences(d,p.id);
+    return '<td><button type="button" class="cal-btn shift '+sp.class+(over?' override':'')+(te.length?' has-extra':'')+(closed?' closed-shift':'')+(abs.length&&!fullAbsenceCode(d,p.id)?' has-absence':'')+'" title="'+esc(p.name+' · '+dateLabel(d,true)+' · '+sp.label+(closed?' · NO SE TRABAJA (turno programado)':'')+(te.length?' · TE '+te.map(i=>i.start+'–'+i.end).join(', '):'')+(abs.length?' · '+abs.map(absenceText).join(', '):'')+(over?' (ajuste manual)':''))+'" '+(dateKnown(d)&&code!=='NT'?'data-action="edit-shift" data-id="'+esc(p.id)+'" data-date="'+d+'"':'disabled')+'>'+esc(code||'—')+(closed?'<span class="nt-dot" aria-label="No se trabaja"></span>':'')+'</button></td>'
   }).join('')+'</tr>').join('');
-  const totals=schedulePerson?'':TURN_CODES.map(code=>'<tr><td class="person">'+esc(shifts[code].label)+' · en turno</td>'+dates.map(d=>'<td>'+(isClosedShift(d,code)?'<span class="nt-total" title="No se trabaja">NT</span>':dateKnown(d)?activeStaff().filter(p=>effective(d,p.id)===code).length:'—')+'</td>').join('')+'</tr>').join('');
-  return '<section class="card calendar-card"><div class="compact-calendar-legend"><div class="legend">'+['1T','2T','3T','D','DL','VAC','ND'].map(k=>shiftBadge(k)+' '+esc(shifts[k].label)).join(' &nbsp;')+' <strong class="nt-total">NT</strong> No se trabaja</div><label class="preference"><input type="checkbox" id="onlyActive" '+(onlyActive?'checked':'')+'>Solo habilitados</label></div><div class="calendar-wrap"><table class="cal-table"><thead><tr><th class="person-head">Colaborador</th>'+header+'</tr></thead><tbody>'+body+'</tbody><tfoot>'+totals+'</tfoot></table></div><div class="card-foot">Punto azul: TE · Borde azul: ajuste</div></section>'
+  const totals=schedulePerson?'':TURN_CODES.map(code=>'<tr><td class="person">'+esc(shifts[code].label)+' · en turno</td>'+dates.map(d=>'<td>'+(isClosedShift(d,code)?'<span class="nt-total" title="No se trabaja">NT</span>':dateKnown(d)?activeStaff().filter(p=>effective(d,p.id)===code&&!fullAbsenceCode(d,p.id)).length:'—')+'</td>').join('')+'</tr>').join('');
+  return '<section class="card calendar-card"><div class="compact-calendar-legend"><div class="legend">'+['1T','2T','3T','D','DL','VAC','ND'].map(k=>shiftBadge(k)+' '+esc(shifts[k].label)).join(' &nbsp;')+' <strong class="nt-total">NT</strong> No se trabaja</div><label class="preference"><input type="checkbox" id="onlyActive" '+(onlyActive?'checked':'')+'>Solo habilitados</label></div><div class="calendar-wrap"><table class="cal-table"><thead><tr><th class="person-head">Colaborador</th>'+header+'</tr></thead><tbody>'+body+'</tbody><tfoot>'+totals+'</tfoot></table></div><div class="card-foot">Celda roja: TE · Borde azul: ajuste · Borde inferior rojo: incidencia parcial · VAC: vacaciones · INC: incapacidad · PER: permiso · FAL: falta · CAP: capacitación · AUS: otra ausencia</div></section>'
 
 }
 
@@ -463,7 +588,7 @@ function dailyHtml(){
       '</div></section>'
   }).join('');
   function group(label,people,cls){
-    people=people.filter(p=>!/^NUEVO\b/i.test(p.name));
+    people=people.filter(p=>!/^NUEVO\b/i.test(p.name)&&!vacancyName(p.name));
     if(!people.length)return '';
     return '<div class="day-status-line '+cls+'"><strong>'+esc(label)+'</strong><span>'+people.map(p=>esc(p.name)).join(' · ')+'</span></div>'
   }
@@ -485,19 +610,120 @@ function individualSchedule(){
   for(let m=start.slice(0,7);m<=end.slice(0,7);m=addMonths(m,1)){
     const model=roleModel(schedulePerson,m);
     model.cells=model.cells.map(c=>c&&c.date>=start&&c.date<=end?c:null);
-    sheets.push(individualHtml(model));
+    sheets.push(individualHtml(model,true));
   }
   return '<div class="individual-preview" style="display:grid;gap:16px">'+sheets.join('')+'</div>';
 }
 // Filtros por columna: se guardan únicamente durante la consulta, no en Supabase.
+// La dotación se calcula con el rol completo, independientemente de los filtros.
+let staffingCache=new Map(), staffingDays=null;
+function resetStaffing(){staffingCache.clear();staffingDays=null}
+function plannedStaff(i){
+  if(staffingCache.has(i))return staffingCache.get(i);
+  const result=staffingForRange(i);
+  staffingCache.set(i,result);
+  return result
+}
+function staffingForRange(i){
+  const range=interval(i),day=operationDate(i);
+  const neutral=label=>({label,detail:'',periods:[]});
+  if(i.status==='No se trabaja'||closedOverlap(i)?.whole)return neutral('No se trabaja');
+  if(i.status==='Cancelado')return neutral('Cancelado');
+  if(!range||!dateKnown(day))return neutral('Sin rol');
+  if(!staffingDays){
+    staffingDays=new Map();
+    const parents=new Set(state.incidents.map(x=>x.parentId).filter(x=>x!=null).map(String));
+    for(const x of state.incidents){
+      if(['Cancelado','Dividido','No se trabaja','Rechazado'].includes(x.status)||parents.has(String(x.id)))continue;
+      const r=interval(x);if(!r)continue;
+      for(let n=Math.floor((r.start-360)/1440);n<=Math.floor((r.end-361)/1440);n++){
+        const key=iso(n);
+        if(!staffingDays.has(key))staffingDays.set(key,[]);
+        staffingDays.get(key).push({x,r});
+      }
+    }
+  }
+  const people=state.staff.filter(p=>(!p.filledFrom||day>=p.filledFrom)&&p.name.trim()&&!/^(?:NUEVO(?:\b|\d|_)|SIN[\s_-]*ANALISTA|VACANTE(?:\b|\d|_))/i.test(normalize(p.name)));
+  const cuts=new Set([range.start,range.end]),work=[],away=[];
+  function add(list,id,r){
+    if(!r||!overlaps(r,range))return;
+    const start=Math.max(range.start,r.start),end=Math.min(range.end,r.end);
+    cuts.add(start);cuts.add(end);list.push({id,start,end})
+  }
+  for(const p of people){
+    const code=effective(day,p.id);
+    if(!p.external&&TURN_CODES.includes(code)&&!isClosedShift(day,code))add(work,p.id,shiftRange(code,day));
+  }
+  for(const {x,r} of staffingDays.get(day)||[]){
+    if(x.absent)add(away,x.absent,r);
+    if(x.assigned&&committed.includes(x.status)&&effective(day,x.assigned)!=='VAC'&&!closedOverlap(x)?.whole)add(work,x.assigned,r);
+  }
+  const times=[...cuts].sort((a,b)=>a-b),periods=[];
+  for(let k=1;k<times.length;k++){
+    const start=times[k-1],end=times[k];
+    const onDuty=row=>row.start<=start&&start<row.end;
+    const ids=new Set(work.filter(onDuty).map(row=>row.id));
+    for(const row of away)if(onDuty(row))ids.delete(row.id);
+    const names=people.filter(p=>ids.has(p.id)).map(p=>p.name);
+    const last=periods.at(-1);
+    if(last&&JSON.stringify(last.names)===JSON.stringify(names))last.end=end;
+    else periods.push({start,end,names});
+  }
+  const counts=periods.map(p=>p.names.length),min=Math.min(...counts),max=Math.max(...counts);
+  const gaps=periods.filter(p=>!p.names.length);
+  const label=!max?'Sin personal':!min?'Tramo sin personal':min===max?min+' en turno':min+'–'+max+' en turno';
+  const detail=gaps.length?(max?gaps.map(staffHours).join(', '):''):periods.length===1?periods[0].names.join(', '):'Ver horarios';
+  return {label,detail,periods}
+}
+function staffHours(p){return fmtTime(p.start)+'–'+fmtTime(p.end)}
+function staffNames(i){
+  const {periods,label}=plannedStaff(i);
+  if(!periods.length)return '<span class="muted">'+esc(label)+'</span>';
+  return periods.map(p=>{
+    const hours=periods.length>1?'<time>'+staffHours(p)+'</time>':'';
+    const names=p.names.map(name=>'<span class="duty-name">'+esc(name)+'</span>').join('');
+    return '<div class="duty">'+hours+(names||'<span aria-label="Sin personal">—</span>')+'</div>'
+  }).join('')
+}
+function staffDetails(i){
+  return '<div class="item wide"><label>Personal previsto en turno</label>'+staffNames(i)+'</div>'
+}
+function onDutyNames(i){
+  const {periods,label}=plannedStaff(i);
+  if(!periods.length)return [label];
+  return [...new Set(periods.flatMap(p=>p.names.length?p.names:['Sin personal']))];
+}
 const incidentColumns=[
-  {key:'folio',label:'Folio',value:i=>String(i.id),display:v=>'#'+v,numeric:true},
-  {key:'date',label:'Fecha',value:i=>i.date,display:v=>dateLabel(v,true)},
-  {key:'shift',label:'Turno / tramo',value:i=>standardShift(i)+' · '+i.start+'–'+i.end,display:v=>v},
-  {key:'reason',label:'Motivo',value:i=>i.reason||i.type||'',display:v=>v||'(Sin motivo)',search:i=>i.type},
+  {key:'folio',label:'Folio',value:i=>String(incidentFolio(i)),display:v=>'#'+v,numeric:true},
+  {key:'date',label:'Fecha',value:operationDate,display:v=>dateLabel(v,true)},
+  {key:'shift',label:'Turno',value:standardShift,display:v=>v},
+  {key:'hours',label:'Horario',value:displayHours,display:v=>v},
+  {key:'duty',label:'En turno',values:onDutyNames,value:i=>onDutyNames(i).join(', '),display:v=>v},
+  {key:'reason',label:'Motivo',value:i=>i.reason||i.type||'',display:v=>v||'(Sin motivo)'},
+  {key:'absent',label:'Ausente',value:i=>i.absent||'',display:v=>v?personName(v):'Sin ausencia'},
   {key:'status',label:'Estado',value:i=>i.status||'',display:v=>v||'(Sin estado)'},
-  {key:'assigned',label:'Asignado',value:i=>i.assigned||'',display:v=>v?personName(v):'(Sin asignar)'}
+  {key:'assigned',label:'Asignado',value:i=>i.assigned||'',display:v=>v?personName(v):'Sin asignar'}
 ];
+function valuesFor(col,i){return col.values?col.values(i):[col.value(i)]}
+function matchesFilters(i,except){
+  return incidentColumns.every(c=>c.key===except||!incidentFilters[c.key]||valuesFor(c,i).some(v=>incidentFilters[c.key].has(v)))
+}
+function filterOptions(col){
+  const values=new Set(incidentFilters[col.key]||[]);
+  for(const row of monthly())if(matchesFilters(row,col.key))for(const v of valuesFor(col,row))values.add(v);
+  return [...values].sort((a,b)=>compareIncidentValue(col,a,b))
+}
+function quickFilter(key,id){
+  const col=incidentColumns.find(c=>c.key===key),selected=incidentFilters[key];
+  const items=filterOptions(col).map(v=>({value:'='+v,label:col.display(v)}));
+  if(selected?.size>1)items.unshift({value:'multiple',label:selected.size+' seleccionados'});
+  const value=!selected?'':selected.size>1?'multiple':'='+[...selected][0];
+  return '<label>'+col.label+'<select id="'+id+'">'+selectOptions(items,value,'Todos')+'</select></label>'
+}
+function setQuickFilter(key,value){
+  if(value==='multiple')return;
+  if(value)incidentFilters[key]=new Set([value.slice(1)]);else delete incidentFilters[key]
+}
 const incidentCollator=new Intl.Collator('es-MX',{numeric:true,sensitivity:'base'});
 const filterIcon='<svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18l-7 8v5l-4 2v-7z"/></svg>';
 const sortIcon='<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 19V5m-4 4 4-4 4 4M16 5v14m-4-4 4 4 4-4"/></svg>';
@@ -509,7 +735,7 @@ function compareIncidentValue(col,a,b){
 }
 function filteredIncidents(){
   const col=incidentColumns.find(c=>c.key===incidentSort?.key);
-  return monthly().filter(i=>incidentColumns.every(c=>!incidentFilters[c.key]||incidentFilters[c.key].has(c.value(i))))
+  return monthly().filter(i=>matchesFilters(i))
     .sort((a,b)=>(col?compareIncidentValue(col,col.value(a),col.value(b))*(incidentSort.dir==='desc'?-1:1):0)||a.date.localeCompare(b.date)||a.start.localeCompare(b.start)||a.id-b.id);
 }
 function incidentHeader(col){
@@ -535,14 +761,14 @@ function positionIncidentFilter(){
 function updateIncidentFilterList(){
   if(!filterMenu)return;
   const m=filterMenu,col=m.col,q=normalize(m.el.querySelector('[data-filter-search]').value);
-  m.visible=m.options.filter(v=>!q||normalize([col.display(v),v,...(m.searchTerms.get(v)||[])].join(' ')).includes(q));
+  m.visible=m.options.filter(v=>!q||normalize(col.display(v)).includes(q));
   const list=m.el.querySelector('.incident-filter-values');
   list.innerHTML=m.visible.map(v=>'<label class="incident-filter-option"><input type="checkbox" data-filter-option="'+m.options.indexOf(v)+'" '+(m.selected.has(v)?'checked':'')+'><span>'+esc(col.display(v))+'</span></label>').join('')||'<div class="incident-filter-empty">Sin resultados</div>';
   const all=m.el.querySelector('[data-filter-all]'),count=m.visible.filter(v=>m.selected.has(v)).length;
   all.checked=m.visible.length>0&&count===m.visible.length;all.indeterminate=count>0&&count<m.visible.length;all.disabled=!m.visible.length;
   m.el.querySelector('[data-filter-only]').hidden=!q||!m.visible.length;
-  m.el.querySelector('[data-filter-apply]').disabled=!m.selected.size;
-  m.el.querySelector('.incident-filter-count').textContent=m.selected.size+' de '+m.options.length+' seleccionados';
+  m.el.querySelector('[data-filter-apply]').disabled=!count;
+  m.el.querySelector('.incident-filter-count').textContent=m.visible.filter(v=>m.selected.has(v)).length+' de '+m.visible.length+' seleccionados';
   positionIncidentFilter();
 }
 function openIncidentFilter(trigger){
@@ -550,19 +776,13 @@ function openIncidentFilter(trigger){
   if(filterMenu?.trigger===trigger){closeIncidentFilter();return;}
   closeIncidentFilter(false);
   const col=incidentColumns.find(c=>c.key===key);if(!col)return;
-  const searchTerms=new Map(),values=new Set();
-  for(const i of monthly()){
-    const v=col.value(i);values.add(v);
-    if(col.search){if(!searchTerms.has(v))searchTerms.set(v,new Set());searchTerms.get(v).add(col.search(i)||'');}
-  }
-  const options=[...values].sort((a,b)=>compareIncidentValue(col,a,b));
-  if(incidentFilters[key])for(const v of incidentFilters[key])if(!values.has(v))options.push(v);
+  const options=filterOptions(col);
   const el=document.createElement('div');
   el.className='incident-filter-menu';el.setAttribute('role','dialog');el.setAttribute('aria-label','Filtrar '+col.label);
   const sortAsc=col.key==='date'?'Más antiguo primero':col.numeric?'Menor a mayor':col.key==='shift'?'Turno ascendente':'Ordenar A–Z';
   const sortDesc=col.key==='date'?'Más reciente primero':col.numeric?'Mayor a menor':col.key==='shift'?'Turno descendente':'Ordenar Z–A';
-  el.innerHTML='<div class="incident-filter-heading"><strong>'+esc(col.label)+'</strong><button type="button" data-filter-cancel aria-label="Cerrar filtro">×</button></div><div class="incident-filter-actions"><button type="button" data-filter-sort="asc">'+sortIcon+esc(sortAsc)+'</button><button type="button" data-filter-sort="desc">'+sortIcon+esc(sortDesc)+'</button><button type="button" data-filter-clear '+(!incidentFilters[key]&&incidentSort?.key!==key?'disabled':'')+'>'+filterIcon+'Quitar filtro de '+esc(col.label)+'</button></div><div class="incident-filter-search">'+icon('search',15)+'<input type="search" data-filter-search placeholder="'+(col.key==='reason'?'Buscar motivo o tipo':'Buscar valores')+'" aria-label="Buscar valores de '+esc(col.label)+'"></div><label class="incident-filter-option incident-filter-all"><input type="checkbox" data-filter-all><span>Seleccionar todo</span></label><button type="button" class="incident-filter-only" data-filter-only hidden>Seleccionar solo resultados</button><div class="incident-filter-values"></div><div class="incident-filter-bottom"><span class="incident-filter-count"></span><div><button type="button" class="btn small" data-filter-cancel>Cancelar</button><button type="button" class="btn btn-primary small" data-filter-apply>Aplicar</button></div></div>';
-  filterMenu={col,trigger,el,options,searchTerms,visible:[],selected:new Set(incidentFilters[key]||options)};
+  el.innerHTML='<div class="incident-filter-heading"><strong>'+esc(col.label)+'</strong><button type="button" data-filter-cancel aria-label="Cerrar filtro">×</button></div><div class="incident-filter-actions"><button type="button" data-filter-sort="asc">'+sortIcon+esc(sortAsc)+'</button><button type="button" data-filter-sort="desc">'+sortIcon+esc(sortDesc)+'</button><button type="button" data-filter-clear '+(!incidentFilters[key]&&incidentSort?.key!==key?'disabled':'')+'>'+filterIcon+'Quitar filtro de '+esc(col.label)+'</button></div><div class="incident-filter-search">'+icon('search',15)+'<input type="search" data-filter-search placeholder="'+('Buscar en '+esc(col.label))+'" aria-label="Buscar valores de '+esc(col.label)+'"></div><label class="incident-filter-option incident-filter-all"><input type="checkbox" data-filter-all><span>Seleccionar todo</span></label><button type="button" class="incident-filter-only" data-filter-only hidden>Seleccionar solo resultados</button><div class="incident-filter-values"></div><div class="incident-filter-bottom"><span class="incident-filter-count"></span><div><button type="button" class="btn small" data-filter-cancel>Cancelar</button><button type="button" class="btn btn-primary small" data-filter-apply>Aplicar</button></div></div>';
+  filterMenu={col,trigger,el,options,visible:[],selected:new Set(incidentFilters[key]||options)};
   document.getElementById('protectedContent').append(el);trigger.setAttribute('aria-expanded','true');
   el.addEventListener('input',e=>{if(e.target.matches('[data-filter-search]'))updateIncidentFilterList()});
   el.addEventListener('change',e=>{
@@ -574,8 +794,8 @@ function openIncidentFilter(trigger){
     const all=m.el.querySelector('[data-filter-all]'),n=m.visible.filter(v=>m.selected.has(v)).length;
     all.checked=m.visible.length>0&&n===m.visible.length;all.indeterminate=n>0&&n<m.visible.length;
     for(const box of m.el.querySelectorAll('[data-filter-option]'))box.checked=m.selected.has(m.options[Number(box.dataset.filterOption)]);
-    m.el.querySelector('[data-filter-apply]').disabled=!m.selected.size;
-    m.el.querySelector('.incident-filter-count').textContent=m.selected.size+' de '+m.options.length+' seleccionados';
+    m.el.querySelector('[data-filter-apply]').disabled=!n;
+    m.el.querySelector('.incident-filter-count').textContent=m.visible.filter(v=>m.selected.has(v)).length+' de '+m.visible.length+' seleccionados';
   });
   el.addEventListener('click',e=>{
     const t=e.target.closest('button');if(!t||!filterMenu)return;
@@ -583,8 +803,8 @@ function openIncidentFilter(trigger){
     if(t.hasAttribute('data-filter-cancel')){closeIncidentFilter();return}
     if(t.hasAttribute('data-filter-only')){m.selected=new Set(m.visible);updateIncidentFilterList();return}
     if(t.hasAttribute('data-filter-apply')){
-      if(!m.selected.size)return;
-      if(m.options.every(v=>m.selected.has(v)))delete incidentFilters[k];else incidentFilters[k]=new Set(m.selected);
+      const chosen=m.visible.filter(v=>m.selected.has(v));if(!chosen.length)return;
+      if(chosen.length===m.options.length&&!m.el.querySelector('[data-filter-search]').value.trim())delete incidentFilters[k];else incidentFilters[k]=new Set(chosen);
     }else if(t.hasAttribute('data-filter-clear')){
       delete incidentFilters[k];if(incidentSort?.key===k)incidentSort=null;
     }else if(t.hasAttribute('data-filter-sort'))incidentSort={key:k,dir:t.dataset.filterSort};
@@ -593,10 +813,36 @@ function openIncidentFilter(trigger){
   });
   updateIncidentFilterList();el.querySelector('[data-filter-search]').focus({preventScroll:true});
 }
+function staffingClass(i){
+  const {periods}=plannedStaff(i);
+  if(!periods.length)return 'duty-neutral';
+  const minimum=Math.min(...periods.map(p=>p.names.length));
+  return minimum===0?'duty-empty':minimum===1?'duty-one':'duty-many'
+}
+function incidentRow(parts){
+  const target=parts.find(pending)||parts[0];
+  const reason=x=>'<strong>'+esc(x.reason||x.type)+'</strong>';
+  const absent=x=>esc(x.absent?personName(x.absent):'—');
+  const sameAbsent=parts.every(x=>x.absent===parts[0].absent);
+  const sameDate=parts.every(x=>operationDate(x)===operationDate(parts[0]));
+  const sameReason=parts.every(x=>reason(x)===reason(parts[0]));
+  return parts.map((x,k)=>{
+    const shared=(cls,content)=>k?'':'<td class="'+cls+'" rowspan="'+parts.length+'" data-action="open-incident" data-id="'+target.id+'">'+content+'</td>';
+    return '<tr class="clickable '+(k?'folio-part':'folio-start')+' '+staffingClass(x)+'" data-action="open-incident" data-id="'+x.id+'" tabindex="0">'+
+      shared('strong','#'+esc(incidentFolio(x)))+
+      (sameDate?shared('',dateLabel(operationDate(x),true)):'<td>'+dateLabel(operationDate(x),true)+'</td>')+
+      '<td>'+shiftBadge(standardShift(x))+'</td><td class="duty-hours"><span class="strong">'+displayHours(x)+'</span></td>'+
+      '<td class="duty-cell">'+staffNames(x)+'</td>'+
+      (sameReason?shared('td-incident',reason(x)):'<td class="td-incident">'+reason(x)+'</td>')+
+      (sameAbsent?shared('absent-name',absent(x)):'<td>'+absent(x)+'</td>')+
+      '<td>'+badge(x.status)+'</td><td>'+esc(x.assigned?personName(x.assigned):'Sin asignar')+'</td>'+
+      '<td class="row-chevron">'+icon('chevron',14)+'</td></tr>'
+  }).join('')
+}
 function incidents(){
-  const list=filteredIncidents(),total=monthly().length,active=Object.keys(incidentFilters).length;
-  const trs=list.map(i=>'<tr class="clickable" data-action="open-incident" data-id="'+i.id+'" tabindex="0"><td class="strong">#'+i.id+'</td><td>'+dateLabel(i.date,true)+'</td><td>'+shiftBadge(standardShift(i))+' <span class="strong">'+displayHours(i)+'</span></td><td class="td-incident"><strong>'+esc(i.reason||i.type)+'</strong>'+(i.absent?'<span class="muted">'+esc(personName(i.absent))+'</span>':'')+'</td><td>'+badge(i.status)+'</td><td>'+esc(i.assigned?personName(i.assigned):'—')+'</td><td class="row-chevron">'+icon('chevron',14)+'</td></tr>').join('');
-  return pageHead('Incidencias','',monthControl()+(active||incidentSort?button('Limpiar filtros','clear-incident-filters','refresh','btn'):'')+button('Exportar','export-incidents','download','btn')+button('Nueva incidencia','new-incident','plus','btn btn-primary'))+
+  const list=groupIncidents(filteredIncidents()),total=groupIncidents(monthly()).length,active=Object.keys(incidentFilters).length;
+  const trs=list.map(incidentRow).join('');
+  return pageHead('Incidencias','',(active||incidentSort?button('Limpiar filtros','clear-incident-filters','refresh','btn'):'')+button('Exportar','export-incidents','download','btn')+button('Nueva incidencia','new-incident','plus','btn btn-primary'))+incidentNavigation()+
     '<section class="card incident-table-card"><div class="table-wrap"><table class="data-table"><thead><tr>'+incidentColumns.map(incidentHeader).join('')+'<th></th></tr></thead><tbody>'+trs+'</tbody></table></div>'+
     (!list.length?'<div class="empty"><strong>Sin registros para estos filtros</strong>'+(active?'Limpia o modifica los filtros de columna.':'Selecciona otro mes o crea una incidencia.')+'</div>':'')+
     '<div class="card-foot incident-table-foot">'+list.length+' de '+total+' registros'+(active?' · '+active+' filtro'+(active===1?'':'s')+' activo'+(active===1?'':'s'):'')+'</div></section>';
@@ -611,7 +857,7 @@ function settingsContent(open=''){
   '<ul class="rule-bullets"><li>TE de 4 h contiguas; en 3T, entrada o salida, nunca ambas.</li><li>DL: turno completo, no 4 h sueltas.</li><li>Sin cruces, vacaciones, ausencias, entradas/salidas de madrugada ni descanso insuficiente.</li></ul>'+
   '<form id="settingsForm"><div class="compact-fields"><div class="field"><label for="rest">Descanso mínimo (h)</label><input id="rest" type="number" min="12" max="48" step=".5" value="'+esc(state.settings.rest)+'" required></div><div class="field"><label for="weeklyLimit">Límite semanal TE (h)</label><input id="weeklyLimit" type="number" min="0" max="168" step=".5" value="'+esc(state.settings.weeklyLimit)+'" required><small>0 = sin límite adicional</small></div></div><label class="preference"><input id="preferExtension" type="checkbox" '+(state.settings.preferExtension?'checked':'')+'>En empate, priorizar TE sobre DL</label><div class="compact-form-actions"><button class="btn btn-primary small" type="submit">Guardar reglas</button></div></form>';
   const dates=Object.entries(CLOSED_SHIFTS).map(([d,t])=>'<div class="off-date"><strong>'+dateLabel(d,true)+'</strong><span>'+t.map(k=>shiftBadge(k)).join(' ')+'</span></div>').join('');
-  const people=state.staff.map(p=>'<button type="button" class="compact-person" data-action="edit-person" data-id="'+esc(p.id)+'"><span><strong>'+esc(p.name)+'</strong><small>'+esc(p.id)+'</small></span><span class="person-state '+(p.active&&!p.external?'enabled':'')+'">'+(p.external?'Externo':p.active?'Habilitado':'No habilitado')+'</span>'+icon('chevron',15)+'</button>').join('');
+  const people=state.staff.map(p=>'<button type="button" class="compact-person" data-action="edit-person" data-id="'+esc(p.id)+'"><span><strong>'+esc(p.name)+'</strong><small>'+esc(p.id)+'</small></span><span class="person-state '+(activeForRecommendation(p)?'enabled':'')+'">'+(isFelix(p)?(activeForRecommendation(p)?'1T · Sáb y dom':'No habilitado'):p.external?'Externo':p.active?'Habilitado':'No habilitado')+'</span>'+icon('chevron',15)+'</button>').join('');
   const data='<div class="settings-source"><strong>'+esc(state.source.name)+'</strong><span>'+dateLabel(state.source.first,true)+' — '+dateLabel(state.source.last,true)+'</span></div>'+
     '<div class="compact-data-actions">'+button('Importar Excel','import-excel','upload','btn small')+button('Guardar respaldo','export-backup','download','btn small')+button('Restaurar','import-backup','refresh','btn small')+'</div>';
   return '<div class="settings-compact">'+details('rules','Reglas de cobertura',state.settings.rest+' h de descanso',rules)+details('closures','Turnos sin operación',Object.keys(CLOSED_SHIFTS).length+' fechas',dates)+details('people','Personal',active+' habilitados',people)+details('data','Datos y respaldo','Excel / JSON',data)+'</div>'
@@ -621,6 +867,7 @@ function openSettings(open=''){
 }
 
 function render(){
+  resetStaffing();
   closeIncidentFilter(false);
   navRender();
   $('#main').innerHTML=({schedule,incidents}[view]||schedule)();
@@ -633,7 +880,7 @@ function navigate(v){
   if(v!==view){const next=daySelected.slice(0,7);if(next!==month)resetIncidentFilters();month=next;}
   view=v;if(!$('#drawer').hidden)closeDrawer();render();window.scrollTo({top:0,behavior:'instant'})
 }
-function moveMonth(delta){if(view==='incidents')resetIncidentFilters();month=addMonths(month,delta);if(view==='schedule')daySelected=dateWithRole(month);render()}
+function moveMonth(delta){if(view==='incidents'){resetIncidentFilters();incidentFrom=incidentTo='';}month=addMonths(month,delta);if(view==='schedule')daySelected=dateWithRole(month);render()}
 function toast(msg,error=false){const t=$('#toast');t.textContent=msg;t.className='show'+(error?' error':'');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.className='',3400)}
 // Confirmaciones del portal: nunca se usan alertas/confirmaciones genéricas del navegador.
 function requestNotice({title,message,action='Continuar',danger=false,year=null}){
@@ -671,9 +918,52 @@ function requestNotice({title,message,action='Continuar',danger=false,year=null}
   });
 }
 function incident(id){return state.incidents.find(i=>i.id===Number(id))}
+function reuniteShift(parentId,legacy=false){
+  if(parentId==null)return null;
+  const parent=incident(parentId);
+  if(!parent||parent.status!=='Dividido'||parent.assigned)return null;
+  const parts=state.incidents.filter(x=>String(x.parentId)===String(parentId));
+  if(parts.length!==2||parts.some(x=>x.assigned||x.status!=='Pendiente'||!interval(x)))return null;
+  if(legacy&&(parent.manualSplit||!parts.some(x=>Date.parse(x.updated)>Date.parse(parent.updated)+1000)))return null;
+  if(parts.some(x=>['absent','reason','type'].some(key=>(x[key]||'')!==(parent[key]||''))))return null;
+  parts.sort((x,y)=>interval(x).start-interval(y).start);
+  const [a,b]=parts,full=interval(parent),first=interval(a),last=interval(b);
+  if(!full||first.start!==full.start||first.end!==last.start||last.end!==full.end)return null;
+  const link='Tramos '+a.id+' y '+b.id;
+  const notes=parent.notes||'';
+  parent.notes=notes===link?'':notes.endsWith(' · '+link)?notes.slice(0,-link.length-3):notes;
+  for(const part of parts){
+    if(part.notes&&part.notes!==parent.notes&&!parent.notes.includes(part.notes))
+      parent.notes+=(parent.notes?' · ':'')+displayHours(part)+' '+part.notes;
+  }
+  parent.status='Pendiente';parent.assigned='';parent.updated=new Date().toISOString();
+  delete parent.manualSplit;
+  state.incidents=state.incidents.filter(x=>!parts.includes(x));
+  if(parts.some(x=>x.id===selectedId))selectedId=parent.id;
+  return parent
+}
+function restoreReleasedShifts(){
+  for(const x of state.incidents)if(x.status==='Dividido')reuniteShift(x.id,true)
+}
+async function unassignPlanned(id){
+  const i=incident(id);
+  if(!i||i.status!=='Programado'||!i.assigned)return;
+  const assigned=i.assigned;
+  const ok=await requestNotice({title:'Desasignar cobertura',message:'Se quitará a '+personName(assigned)+' del '+dateLabel(i.date,true)+' de '+displayHours(i)+'. Este horario volverá a quedar pendiente.',action:'Desasignar'});
+  if(!ok||incident(id)!==i||i.status!=='Programado'||i.assigned!==assigned)return;
+  i.assigned='';i.status='Pendiente';i.updated=new Date().toISOString();
+  const restored=reuniteShift(i.parentId);
+  persist();render();toast(restored?'Turno completo pendiente · '+displayHours(restored):'Cobertura pendiente. Se liberó el tiempo extra.')
+}
 function openDrawer(id){const i=incident(id);if(!i)return;selectedId=i.id;$('#drawer').hidden=false;$('#overlay').hidden=false;document.body.style.overflow='hidden';renderDrawer();$('#drawer').querySelector('button')?.focus()}
-function closeDrawer(){selectedId=null;$('#drawer').hidden=true;$('#overlay').hidden=true;if($('#modal').hidden)document.body.style.overflow=''}
+function markIncidentRow(id){
+  document.querySelectorAll('.incident-table-card tr[data-id]').forEach(row=>{
+    row.classList.toggle('editing-part',id!=null&&row.dataset.id===String(id))
+  })
+}
+function closeDrawer(){selectedId=null;markIncidentRow(null);$('#drawer').hidden=true;$('#overlay').hidden=true;if($('#modal').hidden)document.body.style.overflow=''}
 function renderDrawer(){
+  markIncidentRow(selectedId);
   const i=incident(selectedId);if(!i){closeDrawer();return}
   const candidates=recommendations(i),eligible=candidates.filter(x=>x.ok),bad=candidates.filter(x=>!x.ok);
   const invalid=validateRole(i),assignedCheck=i.assigned&&person(i.assigned)&&committed.includes(i.status)&&!invalid?evaluate(person(i.assigned),i):null, canAssign=!['Realizado','Cancelado','Dividido','No se trabaja'].includes(i.status)&&!closedOverlap(i);
@@ -685,16 +975,13 @@ function renderDrawer(){
   }
   let suggestion=assignedCheck&&!assignedCheck.ok?'<div class="note-bar warning" style="margin-bottom:9px">'+icon('alert',17)+'<span>La cobertura registrada requiere revisión: '+esc(assignedCheck.reason)+'.</span></div>':'';
   suggestion+=invalid?'<div class="note-bar warning">'+icon('alert',17)+'<span>'+esc(invalid)+'</span></div>':'';
-  if(!invalid&&!eligible.length)suggestion+='<div class="note-bar warning">'+icon('alert',17)+'<span>No hay candidatos que cumplan las reglas. Revisa los motivos de descarte o considera el turno completo.</span></div>';
-  let split='';
-  if(sp && !invalid){
-    split='<section class="card"><div class="card-head"><div><h2>Cobertura por dos tramos</h2><p class="sub">Solo si cada persona puede cubrirlo con una extensión de su turno habitual; nunca DL parcial.</p></div>'+icon('split',21)+'</div><div class="split-block"><div class="split-part"><span>'+dateLabel(sp.first.date)+' · '+displayHours(sp.first)+'</span><strong>'+esc(sp.one?.person.name||'Pendiente por evaluar')+'</strong></div><div class="split-part"><span>'+dateLabel(sp.second.date)+' · '+displayHours(sp.second)+'</span><strong>'+esc(sp.two?.person.name||'Pendiente por evaluar')+'</strong></div><div class="form-actions" style="margin-top:3px">'+button('Dividir sin asignar','split-incident','split','btn','data-id="'+i.id+'"')+(sp.one&&sp.two?button('Dividir y programar','split-assign','check','btn btn-primary','data-id="'+i.id+'"'):'')+'</div></div></section>'
-  }
+  if(!sp&&!invalid&&!eligible.length)suggestion+='<div class="note-bar warning">'+icon('alert',17)+'<span>No hay candidatos que cumplan las reglas. Revisa los motivos de descarte o considera el turno completo.</span></div>';
+  const split=sp&&!invalid?'<section class="card"><div class="card-head"><h2>Cobertura por tramos</h2></div>'+splitOptions(sp,i.id)+'</section>':'';
   $('#drawer').innerHTML='<div class="drawer-header"><div><span class="badge neutral">Folio #'+i.id+'</span><h2>'+esc(i.reason||i.type)+'</h2><p class="sub">'+longDate(i.date)+' · '+displayHours(i)+'</p></div><div class="actions">'+button('Editar','edit-incident','edit','btn small','data-id="'+i.id+'"')+'<button class="icon-btn" data-action="close-drawer" aria-label="Cerrar detalle">'+icon('close',18)+'</button></div></div>'+
-    '<div class="drawer-content"><section class="card"><div class="card-head"><h2>Datos de cobertura</h2>'+badge(i.status)+'</div><div class="card-body detail-summary"><div class="item"><label>Turno</label><strong>'+shiftBadge(shift)+' '+esc(shifts[shift]?.label||'Sin turno')+'</strong></div><div class="item"><label>Tiempo extra solicitado</label><strong>'+hours(duration(i))+' h</strong></div><div class="item"><label>Persona ausente</label><strong>'+esc(i.absent?personName(i.absent):'No especificada')+'</strong></div><div class="item"><label>Persona asignada</label><strong>'+esc(i.assigned?personName(i.assigned):'Sin asignar')+'</strong></div><div class="item"><label>Tipo de incidencia</label><strong>'+esc(i.type)+'</strong></div><div class="item"><label>Origen</label><strong>'+esc(i.source||'Captura manual')+'</strong></div>'+(i.notes?'<div class="item wide"><label>Observaciones</label><strong style="font-weight:500">'+esc(i.notes)+'</strong></div>':'')+'</div></section>'+
-    '<section class="card"><div class="card-head"><div><h2>Sugerencias automáticas</h2><p class="sub">Menor TE mensual entre quienes cumplen las reglas de cobertura y descanso.</p></div><span class="badge '+(eligible.length?'available':'blocked')+'">'+eligible.length+' candidato'+(eligible.length===1?'':'s')+'</span></div>'+'<div class="suggestion-rules"><span>TE de 4 h contiguas · DL turno completo · 3T entrada o salida, nunca ambas · '+hours(state.settings.rest)+' h descanso.</span>'+button('Ver reglas','go-settings','settings','btn small')+'</div>'+(suggestion?'<div class="card-body">'+suggestion+'</div>':'')+
+    '<div class="drawer-content"><section class="card"><div class="card-head"><h2>Datos de cobertura</h2>'+badge(i.status)+'</div><div class="card-body detail-summary">'+staffDetails(i)+'<div class="item"><label>Turno</label><strong>'+shiftBadge(shift)+' '+esc(shifts[shift]?.label||'Sin turno')+'</strong></div><div class="item"><label>Tiempo extra solicitado</label><strong>'+hours(duration(i))+' h</strong></div><div class="item"><label>Persona ausente</label><strong>'+esc(i.absent?personName(i.absent):'No especificada')+'</strong></div><div class="item"><label>Persona asignada</label><strong>'+esc(i.assigned?personName(i.assigned):'Sin asignar')+'</strong>'+(i.status==='Programado'&&i.assigned?button('Desasignar','unassign-planned','','btn small release-assignment','data-id="'+i.id+'"'):'')+'</div><div class="item"><label>Tipo de incidencia</label><strong>'+esc(i.type)+'</strong></div><div class="item"><label>Origen</label><strong>'+esc(i.source||'Captura manual')+'</strong></div>'+(i.notes?'<div class="item wide"><label>Observaciones</label><strong style="font-weight:500">'+esc(i.notes)+'</strong></div>':'')+'</div></section>'+
+    split+'<section class="card"><div class="card-head"><div><h2>Sugerencias automáticas</h2><p class="sub">Menor TE mensual entre quienes cumplen las reglas de cobertura y descanso.</p></div><span class="badge '+(eligible.length?'available':'blocked')+'">'+eligible.length+' candidato'+(eligible.length===1?'':'s')+'</span></div>'+'<div class="suggestion-rules"><span>TE de 4 h contiguas · DL turno completo · 3T entrada o salida, nunca ambas · '+hours(state.settings.rest)+' h descanso.</span>'+button('Ver reglas','go-settings','settings','btn small')+'</div>'+(suggestion?'<div class="card-body">'+suggestion+'</div>':'')+
     (!invalid?eligible.map((x,k)=>cRow(x,k+1)).join(''):'')+
-    (!invalid&&bad.length?'<div class="card-head" style="background:#f8fafc"><h3>Descartados o no habilitados</h3><span class="muted" style="font-size:12px">'+bad.length+'</span></div>'+bad.map(x=>cRow(x,0)).join(''):'')+'</section>'+split+
+    (!invalid&&bad.length?'<div class="card-head" style="background:#f8fafc"><h3>Descartados o no habilitados</h3><span class="muted" style="font-size:12px">'+bad.length+'</span></div>'+bad.map(x=>cRow(x,0)).join(''):'')+'</section>'+
     '</div><div class="drawer-actions">'+button('Eliminar registro','delete-incident','trash','btn btn-danger small','data-id="'+i.id+'"')+button('Cerrar','close-drawer','close','btn')+'</div>'
 }
 function showModal(title,body){
@@ -726,7 +1013,7 @@ function blockOptions(date,sh){
   return opts
 }
 function incidentAnalysts(date,sh){
-  const r=shiftRange(sh,date),base=staffList().filter(p=>!/^NUEVO\b/i.test(p.name)&&effective(date,p.id)===sh).map(p=>({value:p.id,label:p.name}));
+  const r=shiftRange(sh,date),base=staffList().filter(p=>!/^NUEVO\b/i.test(p.name)&&!vacancyName(p.name)&&effective(date,p.id)===sh).map(p=>({value:p.id,label:p.name}));
   if(!r||isClosedShift(date,sh))return base;
   for(const i of state.incidents){
     if(!committed.includes(i.status)||!i.assigned||!interval(i)||!overlaps(r,interval(i)))continue;
@@ -743,9 +1030,9 @@ function incidentAnalystOptions(date,sh,selected,existing=null){
 function newIncident(existing=null,prefill=null){
   incidentOriginal=existing||null;incidentOrigin=view;
   const defDate=prefill?.date||(view==='schedule'?daySelected:month===currentOperationalDay().slice(0,7)?currentOperationalDay():Object.keys(state.calendar).sort().find(d=>d.startsWith(month))||month+'-01');
-  const sh=existing?standardShift(existing):prefill?.shift||shiftAtPresent(defDate);
+  const selectedShift=schedulePerson&&view==='schedule'?effective(defDate,schedulePerson):null;const sh=existing?standardShift(existing):prefill?.shift||(TURN_CODES.includes(selectedShift)?selectedShift:shiftAtPresent(defDate));
   const date=existing?operationDate(existing):defDate,spec=shiftSpec(sh,date);
-  const i=existing||{date,start:spec.start,end:spec.end,type:'Apoyo operativo',reason:'Apoyo operativo',absent:'',assigned:'',status:'Pendiente',notes:''};
+  const i=existing||{date,start:spec.start,end:spec.end,type:'Apoyo operativo',reason:'Apoyo operativo',absent:schedulePerson&&view==='schedule'&&incidentAnalysts(date,sh).some(p=>p.value===schedulePerson)?schedulePerson:'',assigned:'',status:'Pendiente',notes:''};
   const blocks=blockOptions(date,sh),block=blocks.find(b=>b.start===i.start&&b.end===i.end)?.value||'custom';
   const reason=i.reason||i.type||'Falta de analista';
   const reasons=[...types];if(!reasons.includes(reason))reasons.push(reason);
@@ -818,10 +1105,7 @@ function updateIncidentSuggestions(){
       return '<button type="button" class="quick-candidate '+(selected?'chosen':'')+'" data-action="select-quick-candidate" data-person="'+esc(c.person.id)+'"><span class="quick-radio">'+(selected?icon('check',13):'')+'</span><span class="quick-name"><strong>'+esc(c.person.name)+'</strong><small>'+esc(kind)+' · '+hours(duration(i))+' h</small></span><span class="quick-load">'+hours(c.load.monthHours)+' h TE mes</span></button>'
     }).join('');
     if(rows)body+='<div class="quick-candidate-list">'+rows+'</div>';
-    if(split){
-      const selection=chosen?.kind==='pair'&&chosen.one===split.one.person.id&&chosen.two===split.two.person.id;
-      body+='<button type="button" class="quick-candidate quick-pair '+(selection?'chosen':'')+'" data-action="select-quick-pair"><span class="quick-radio">'+(selection?icon('check',13):'')+'</span><span class="quick-name"><strong>Entre dos analistas</strong><small>'+esc(split.one.person.name)+' · '+displayHours(split.first)+'</small><small>'+esc(split.two.person.name)+' · '+displayHours(split.second)+'</small></span><span class="quick-load">2 tramos</span></button>'
-    }
+    if(split)body+=splitOptions(split,null,chosen);
     if((rows||split)&&!chosen)body+='<div class="quick-hint">Selecciona una sugerencia para programar; si no, guarda pendiente.</div>';
     const bad=all.filter(c=>!c.ok&&activeForRecommendation(c.person));
     if(bad.length)body+='<details class="quick-discarded"><summary>'+bad.length+' descartado'+(bad.length===1?'':'s')+'</summary>'+bad.map(c=>'<div><strong>'+esc(c.person.name)+'</strong><span>'+esc(c.reason)+'</span></div>').join('')+'</details>'
@@ -837,9 +1121,40 @@ function selectQuickCandidate(id){
   if(!a.ok){toast(a.reason,true);return}
   incidentChoice={kind:'single',person:id};$('#incStatus').value='Programado';updateIncidentSuggestions()
 }
-function selectQuickPair(){
-  const i=draftIncident();if(draftIssue(i))return;const sp=suggestSplit({...i,status:'Pendiente'});if(!sp)return;
-  incidentChoice={kind:'pair',one:sp.one.person.id,two:sp.two.person.id};$('#incStatus').value='Programado';updateIncidentSuggestions()
+function splitOptions(sp,id,chosen){
+  const quick=id===null;
+  const option=(mode,label)=>{
+    const active=quick&&chosen?.kind==='pair'&&chosen.mode===mode;
+    const attrs=quick?'aria-pressed="'+!!active+'"':'data-id="'+id+'"';
+    return button(label,quick?'select-part':'assign-part',active?'check':'',active?'btn btn-primary small':'btn small',attrs+' data-mode="'+mode+'"');
+  };
+  const lines=[['one',sp.first,sp.one],['two',sp.second,sp.two]].map(([mode,part,c])=>
+    '<div class="split-part"><div><strong>'+esc(displayHours(part))+'</strong><br>'+esc(c?.person.name||'Sin candidato disponible')+'</div>'+
+    (c?option(mode,'Solo este tramo'):'')+'</div>').join('');
+  return '<div class="split-block"><p class="sub">Si eliges un tramo, el otro quedará pendiente de cobertura.</p>'+lines+
+    '<div class="form-actions">'+(quick?(chosen?.kind==='pair'?button('Quitar selección','clear-quick-choice','','btn small'):''):option('none','Dividir sin asignar'))+
+    (sp.one&&sp.two?option('both','Programar ambos'):'')+'</div></div>';
+}
+function splitChoice(sp,mode){
+  if(!sp||!['one','two','both','none'].includes(mode))return null;
+  const one=['one','both'].includes(mode),two=['two','both'].includes(mode);
+  if((one&&!sp.one)||(two&&!sp.two))return null;
+  if(one&&two&&sp.one.person.id===sp.two.person.id)return null;
+  return {kind:'pair',mode,one:one?sp.one.person.id:'',two:two?sp.two.person.id:''};
+}
+function selectPart(mode){
+  const i=draftIncident();if(draftIssue(i))return;
+  const choice=splitChoice(suggestSplit({...i,status:'Pendiente'}),mode);
+  if(!choice)return;
+  incidentChoice=choice;$('#incStatus').value='Programado';updateIncidentSuggestions()
+}
+function storeParts(i,sp,choice){
+  const make=(part,assigned)=>({...part,id:state.nextId++,parentId:i.id,assigned,status:assigned?'Programado':'Pendiente',source:'División de folio '+i.id,updated:new Date().toISOString()});
+  const a=make(sp.first,choice.one),b=make(sp.second,choice.two);
+  i.status='Dividido';i.assigned='';i.updated=a.updated;i.manualSplit=choice.mode==='none';
+  i.notes=(i.notes?i.notes+' · ':'')+'Tramos '+a.id+' y '+b.id;
+  state.incidents.push(a,b);
+  return {a,b,message:[a,b].map(x=>displayHours(x)+' · '+(x.assigned?personName(x.assigned):'Pendiente')).join(' / ')};
 }
 function clearQuickChoice(){
   incidentChoice=null;$('#incStatus').value='Pendiente';updateIncidentSuggestions()
@@ -856,17 +1171,14 @@ async function submitQuickIncident(){
   if(closure&&!closure.whole){toast('El tramo cruza un turno sin operación.',true);return}
   if(closure?.whole){i.status='No se trabaja';i.assigned=old?.assigned||'';}
   else if(choice?.kind==='pair'){
-    if(i.status!=='Programado'){toast('La cobertura en dos tramos se guarda como programada.',true);return}
-    const sp=suggestSplit({...i,status:'Pendiente'});
-    if(!sp||sp.one.person.id!==choice.one||sp.two.person.id!==choice.two){toast('La pareja ya no cumple las reglas. Revisa las sugerencias.',true);updateIncidentSuggestions();return}
-    if(old&&!['Pendiente','Rechazado'].includes(old.status)&&!await requestNotice({title:'Sustituir cobertura',message:'La cobertura anterior se sustituirá por dos tramos programados.',action:'Sustituir cobertura'}))return;
-    const parent={...i,status:'Dividido',assigned:''};
-    if(!old)state.nextId++;
-    const build=(part,c)=>({...part,id:state.nextId++,parentId:parent.id,assigned:c.person.id,status:'Programado',type:i.type,reason:i.reason,notes:i.notes,source:'División de folio '+parent.id,updated:i.updated});
-    const a=build(sp.first,sp.one),b=build(sp.second,sp.two);
-    parent.notes=(parent.notes?parent.notes+' · ':'')+'Tramos '+a.id+' y '+b.id;
-    if(old)state.incidents[state.incidents.findIndex(x=>x.id===old.id)]=parent;else state.incidents.push(parent);
-    state.incidents.push(a,b);finishQuickIncident(parent,'Cobertura programada en dos tramos.');return
+    if(i.status!=='Programado'){toast('Quita la selección de tramos para cambiar el estado.',true);return}
+    const sp=suggestSplit({...i,status:'Pendiente'}),now=splitChoice(sp,choice.mode);
+    if(!now||now.one!==choice.one||now.two!==choice.two){clearQuickChoice();toast('Revisa la disponibilidad de los tramos.',true);return}
+    if(old&&!pending(old)&&!await requestNotice({title:'Sustituir cobertura',message:'La asignación anterior se sustituirá por los tramos seleccionados. Los demás quedarán pendientes.',action:'Sustituir cobertura'}))return;
+    if(old)state.incidents[state.incidents.findIndex(x=>x.id===old.id)]=i;
+    else{state.nextId++;state.incidents.push(i)}
+    const result=storeParts(i,sp,choice);
+    finishQuickIncident(i,result.message);return
   }else if(choice?.person){
     i.assigned=choice.person;
     if(i.assigned===i.absent){toast('No puede cubrirse a sí mismo.',true);return}
@@ -874,6 +1186,8 @@ async function submitQuickIncident(){
     if(committed.includes(i.status)){
       const p=person(i.assigned),a=p?evaluate(p,i):null;
       if(!a?.ok){
+        if(isFelix(p)){toast(a.reason,true);return}
+        if(absenceConflict(i.assigned,i)){toast('No se permite tiempo extra durante vacaciones o ausencia.',true);return;}
         const same=old&&old.assigned===i.assigned&&old.date===i.date&&old.start===i.start&&old.end===i.end&&committed.includes(old.status)&&choice.kind==='existing';
         if(!same){toast((a?.reason||'Sin rol validado')+'. No se puede programar.',true);return}
         if(!await requestNotice({title:'Conservar cobertura histórica',message:'Esta cobertura no cumple la regla actual. ¿Deseas conservar la asignación histórica?',action:'Conservar cobertura'}))return
@@ -881,14 +1195,16 @@ async function submitQuickIncident(){
     }
   }else if(committed.includes(i.status)){toast('Selecciona una sugerencia para programar.',true);return}
   if(old)state.incidents[state.incidents.findIndex(x=>x.id===old.id)]=i;else{state.incidents.push(i);state.nextId++}
+  const restored=old?.assigned&&!i.assigned&&reuniteShift(i.parentId);
+  if(restored){finishQuickIncident(restored,'Turno completo pendiente · '+displayHours(restored));return}
   finishQuickIncident(i,old?'Incidencia actualizada.':'Incidencia guardada.')
 }
 function finishQuickIncident(i,message){
   const origin=incidentOrigin,wasEdit=!!incidentOriginal;
   persist();closeModal();
-  if(!wasEdit&&origin==='schedule'){
+  if(origin==='schedule'){
     if(selectedId!==null)closeDrawer();
-    view='schedule';daySelected=operationDate(i);month=daySelected.slice(0,7);
+    view='schedule';daySelected=operationDate(i);month=daySelected.slice(0,7);if(scheduleMode==='range'&&(daySelected<rangeStart||daySelected>rangeEnd)){rangeStart=month+'-01';rangeEnd=plusDate(addMonths(month,1)+'-01',-1);}
   }else{
     const next=operationDate(i).slice(0,7);if(next!==month)resetIncidentFilters();month=next;view='incidents';
   }
@@ -897,11 +1213,11 @@ function finishQuickIncident(i,message){
 
 function editShift(id,date){
   const p=person(id), cur=effective(date,id);
-  showModal('Ajustar turno','<form id="shiftForm" data-id="'+esc(id)+'" data-date="'+esc(date)+'"><p style="margin-bottom:15px"><strong>'+esc(p.name)+'</strong> · '+longDate(date)+'</p>'+(isClosedShift(date,cur)?'<div class="note-bar warning"><strong>No se trabaja en este turno.</strong></div>':'')+'<div class="field"><label for="shiftCode">Horario</label><select id="shiftCode">'+selectOptions(BASE_SHIFT_CODES.map(k=>{let x=shiftSpec(k,date);return {value:k,label:k+' · '+x.label+(x.start?' ('+x.start+'–'+x.end+')':'')}}),cur||'ND')+'</select><small>DL se calcula desde las coberturas de TE.</small></div><div class="form-actions">'+button('Restaurar original','reset-shift','refresh','btn','data-id="'+esc(id)+'" data-date="'+esc(date)+'"')+'<button type="submit" class="btn btn-primary">Guardar ajuste</button></div></form>')
+  showModal('Ajustar turno','<form id="shiftForm" data-id="'+esc(id)+'" data-date="'+esc(date)+'"><p style="margin-bottom:15px"><strong>'+esc(p.name)+'</strong> · '+longDate(date)+'</p>'+(isClosedShift(date,cur)?'<div class="note-bar warning"><strong>No se trabaja en este turno.</strong></div>':'')+'<div class="field"><label for="shiftCode">Horario</label><select id="shiftCode">'+selectOptions([...new Set([...BASE_SHIFT_CODES,...Object.keys(roleAbsenceTypes)])].map(k=>{let x=shiftSpec(k,date);return {value:k,label:k+' · '+x.label+(x.start?' ('+x.start+'–'+x.end+')':'')}}),(vacancyName(p.name)?cur:fullAbsenceCode(date,id)||cur)||'ND')+'</select><small>Las ausencias generan una incidencia pendiente de cobertura. DL se calcula desde TE.</small></div><div class="form-actions">'+button('Restaurar original','reset-shift','refresh','btn','data-id="'+esc(id)+'" data-date="'+esc(date)+'"')+'<button type="submit" class="btn btn-primary">Guardar ajuste</button></div></form>')
 }
 function editPerson(id){
   const p=person(id);if(!p)return;
-  showModal('Editar colaborador','<form id="personForm" data-id="'+esc(id)+'"><div class="form-grid"><div class="field"><label>Clave</label><input value="'+esc(p.id)+'" disabled></div><div class="field"><label for="personName">Nombre</label><input id="personName" required maxlength="80" value="'+esc(p.name)+'"></div></div><label class="preference"><input id="personActive" type="checkbox" '+(p.active?'checked':'')+(p.external?' disabled':'')+'>Habilitar para sugerencias automáticas</label><div class="form-actions">'+button('Cancelar','close-modal','','btn')+'<button class="btn btn-primary" type="submit">Guardar</button></div></form>')
+  showModal('Editar colaborador','<form id="personForm" data-id="'+esc(id)+'"><div class="form-grid"><div class="field"><label>Clave</label><input value="'+esc(p.id)+'" disabled></div><div class="field"><label for="personName">Nombre</label><input id="personName" required maxlength="80" value="'+esc(p.name)+'"></div></div><label class="preference"><input id="personActive" type="checkbox" '+(activeForRecommendation(p)?'checked':'')+(p.external&&!isFelix(p)?' disabled':'')+'>'+(isFelix(p)?'Habilitar apoyo en primer turno de sábado y domingo':'Habilitar para sugerencias automáticas')+'</label><div class="form-actions">'+button('Cancelar','close-modal','','btn')+'<button class="btn btn-primary" type="submit">Guardar</button></div></form>')
 }
 // Roles individuales: vista mensual, impresión y descarga PNG, generadas en el dispositivo.
 let individualStart=month,individualMonth=month,individualCount=1;
@@ -912,20 +1228,22 @@ function roleModel(id,m){
     const day=idx-offset+1;
     if(day<1||day>count)return null;
     const date=m+'-'+String(day).padStart(2,'0'),base=effective(date,id),code=roleDayCode(date,id);
-    const spec=shiftSpec(base,date),extra=dayExtra(date,id);
-    const missing=!dateKnown(date)||!base||base==='ND';
-    return {day,date,code:missing?'ND':code,base,closed:isClosedShift(date,base),shift:!missing&&spec.start?spec.start+'–'+spec.end:'',extras:extra.map(i=>({text:i.start+'–'+i.end,status:i.status,kind:assignmentKind(p,i),overnight:timeMin(i.end)<timeMin(i.start)})),missing}
+    const spec=shiftSpec(base,date),extra=dayExtra(date,id),absences=dayAbsences(date,id);
+    const missing=code!=='NT'&&(!dateKnown(date)||!base||base==='ND');
+    return {day,date,absences,code:missing?'ND':code,base,closed:isClosedShift(date,base),shift:!missing&&spec.start?spec.start+'–'+spec.end:'',extras:extra.map(i=>({text:i.start+'–'+i.end,status:i.status,kind:assignmentKind(p,i),overnight:timeMin(i.end)<timeMin(i.start)})),missing}
   });
   return {p,m,cells,period:monthLabel(m),count}
 }
-function individualHtml(model){
+function individualHtml(model,editable=false){
   const weekdays=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
   let body=model.cells.map(c=>{
     if(!c)return '<div class="role-cell role-empty"></div>';
     const sp=shifts[c.code]||shifts.ND;
     let te=c.extras.map(x=>'<span class="role-extra">'+(c.code==='DL'?'':esc(x.kind)+' ')+esc(x.text)+(x.status==='Programado'?' (P)':'')+'</span>').join('');
-    const text=c.missing?'Sin rol':c.code==='D'?'Descanso':c.code==='VAC'?'Vacaciones':c.code==='DL'?'Desc. laborado':c.shift;
-    return '<div class="role-cell '+sp.class+(c.closed?' closed-role':'')+'"><div class="role-day"><b>'+c.day+'</b>'+shiftBadge(c.code)+'</div><span class="role-time">'+esc(text)+'</span>'+(c.closed?'<span class="role-closed-label">NO SE TRABAJA</span>':te)+'</div>'
+    const text=c.missing?'Sin rol':c.code==='D'?'Descanso':c.code==='VAC'?'Vacaciones':c.code==='DL'?'Desc. laborado':(['INC','PER','FAL','CAP','AUS'].includes(c.code)?shifts[c.code].label:c.shift);
+    const edit=editable&&dateKnown(c.date)&&c.code!=='NT'?button('','edit-shift','edit','role-edit','data-id="'+esc(model.p.id)+'" data-date="'+c.date+'" title="Editar horario" aria-label="Editar horario del '+c.date+'"'):' '; 
+    const absence=c.absences.map(i=>editable?button(absenceText(i),'open-incident','','role-absence','data-id="'+i.id+'"'):'<span class="role-absence">'+esc(absenceText(i))+'</span>').join('');
+    return '<div class="role-cell '+sp.class+(c.closed?' closed-role':'')+(c.extras.length?' role-has-extra':'')+'"><div class="role-day"><b>'+c.day+'</b>'+shiftBadge(c.code)+edit+'</div><span class="role-time">'+esc(text)+'</span>'+(c.closed?'<span class="role-closed-label">NO SE TRABAJA</span>':te)+absence+'</div>' 
   }).join('');
   return '<div class="role-sheet"><div class="role-sheet-head"><div><span>ROL DE TURNOS</span><h2>'+esc(model.p.name)+'</h2><p>'+esc(model.period)+' · Clave '+esc(model.p.id)+'</p></div><div class="role-sheet-mark">QA</div></div>'+
     '<div class="role-week">'+weekdays.map(x=>'<div>'+x+'</div>').join('')+'</div><div class="role-grid">'+body+'</div>'+
@@ -935,7 +1253,7 @@ function addMonths(m,delta){
   const [y,mo]=m.split('-').map(Number);
   return new Date(Date.UTC(y,mo-1+delta,1)).toISOString().slice(0,7)
 }
-function realStaff(){return staffList().filter(p=>!/^NUEVO\b/i.test(p.name))}
+function realStaff(){return staffList().filter(p=>!/^NUEVO\b/i.test(p.name)&&!vacancyName(p.name))}
 function roleMonths(){return Array.from({length:individualCount},(_,i)=>addMonths(individualStart,i))}
 function rolePeriod(){const ms=roleMonths();return ms.length===1?monthLabel(ms[0]):monthLabel(ms[0])+' — '+monthLabel(ms.at(-1))}
 let roleFormat='pdf',sharePreview=false;
@@ -1057,7 +1375,7 @@ async function exportRole(team=false){
 
 function renderRoleCanvas(model){
   const rows=model.cells.length/7;
-  const gap=7,pad=42,width=1540,head=162,weekH=44,cellW=(width-pad*2-gap*6)/7,cellH=143,height=head+weekH+rows*(cellH+gap)+116;
+  const gap=7,pad=42,width=1540,head=162,weekH=44,cellW=(width-pad*2-gap*6)/7,cellH=Math.max(143,92+23*Math.max(0,...model.cells.filter(Boolean).map(c=>c.extras.length+c.absences.length))),height=head+weekH+rows*(cellH+gap)+116;
   const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;const g=canvas.getContext('2d');
   const paints={'1T':['#e4effd','#1956a4'],'2T':['#e1f4ee','#146d53'],'3T':['#f0e9fb','#6748a5'],D:['#f0f3f6','#53657a'],DL:['#fcecc8','#98580d'],VAC:['#ffe5d7','#9c4d09'],ND:['#f7f8fa','#8a96a4']};
   const txt=(str,x,y,sz,color='#1d3651',weight='500',max=null)=>{
@@ -1080,11 +1398,11 @@ function renderRoleCanvas(model){
     if(c.closed){g.strokeStyle='#b42318';g.lineWidth=3;g.beginPath();g.roundRect(x+1.5,y+1.5,cellW-3,cellH-3,9);g.stroke()}
     txt(c.day,x+13,y+32,27,'#20384f','700');
     txt(c.code,x+cellW-54,y+31,21,ink,'700',50);
-    const desc=c.missing?'Sin rol':c.code==='D'?'Descanso':c.code==='VAC'?'Vacaciones':c.code==='DL'?'Desc. laborado':c.shift;
+    const desc=c.missing?'Sin rol':c.code==='D'?'Descanso':c.code==='VAC'?'Vacaciones':c.code==='DL'?'Desc. laborado':(['INC','PER','FAL','CAP','AUS'].includes(c.code)?shifts[c.code].label:c.shift);
     txt(desc,x+13,y+66,desc.length>15?16:19,ink,'650',cellW-24);
     if(c.closed){txt('NO SE TRABAJA',x+13,y+96,16,'#b42318','700',cellW-22);return}
-    c.extras.slice(0,2).forEach((e,k)=>txt((c.code==='DL'?'':e.kind+' ')+e.text+(e.status==='Programado'?' P':''),x+13,y+91+k*23,15,'#164e78','600',cellW-22));
-    if(c.extras.length>2)txt('+'+(c.extras.length-2)+' TE',x+13,y+137,15,'#164e78','600')
+    c.extras.forEach((e,k)=>txt((c.code==='DL'?'':e.kind+' ')+e.text+(e.status==='Programado'?' P':''),x+13,y+91+k*23,15,'#b42318','700',cellW-22));
+    c.absences.forEach((a,k)=>txt(absenceText(a),x+13,y+91+(c.extras.length+k)*23,15,'#b42318','600',cellW-22));
   });
   const fy=head+weekH+rows*(cellH+gap)+25;
   txt('D: descanso normal     DL: descanso laborado     VAC: vacaciones     P: TE programado',pad,fy,20,'#52667a','550');
@@ -1207,19 +1525,18 @@ function download(filename,data,type){
 function csvCell(x){let s=String(x??'');if(/^[=+@\-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'}
 function csv(rows){return '\ufeff'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n')}
 function exportIncidents(){
-  const rows=[['Folio','Fecha de inicio','Turno','Inicio','Fin','Tipo','Motivo','Persona ausente','Persona asignada','Estado','Horas TE','Observaciones','Origen'],...filteredIncidents().map(i=>[i.id,i.date,standardShift(i),i.start,i.end,i.type,i.reason,i.absent?personName(i.absent):'',i.assigned?personName(i.assigned):'',i.status,duration(i),i.notes,i.source])];
+  const rows=[['Folio','Folio de tramo','Fecha operativa','Fecha de inicio','Turno','Inicio','Fin','En turno','Tipo','Motivo','Persona ausente','Persona asignada','Estado','Horas TE','Observaciones','Origen'],...filteredIncidents().map(i=>[incidentFolio(i),i.parentId!=null?i.id:"",operationDate(i),i.date,standardShift(i),i.start,i.end,onDutyNames(i).join(", "),i.type,i.reason,i.absent?personName(i.absent):'',i.assigned?personName(i.assigned):'',i.status,duration(i),i.notes,i.source])];
   download('Incidencias_'+month+'.csv',csv(rows),'text/csv;charset=utf-8');toast('Exportación de incidencias lista.')
 }
 function exportBackup(){download('Respaldo_turnos_'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify({version:1,created:new Date().toISOString(),data:state},null,2),'application/json');toast('Respaldo descargado.')}
-async function applySplit(i,withAssignment){
-  const sp=suggestSplit(i);if(!sp){toast('No es posible dividir este registro.',true);return}
-  if(withAssignment&&(!sp.one||!sp.two)){toast('Ya no hay una pareja disponible.',true);return}
-  if(!await requestNotice({title:'Dividir incidencia #'+i.id,message:withAssignment?'Se crearán dos tramos programados y el folio original quedará dividido.':'Se conservará el folio original como dividido y se crearán dos tramos pendientes.',action:withAssignment?'Dividir y programar':'Dividir incidencia'}))return;
-  const original=i.id;
-  const build=(part,c)=>({...part,id:state.nextId++,parentId:original,assigned:withAssignment?c.person.id:'',status:withAssignment?'Programado':'Pendiente',source:'División de folio '+original,notes:i.notes||'',updated:new Date().toISOString()});
-  const a=build(sp.first,sp.one),b=build(sp.second,sp.two);
-  i.status='Dividido';i.assigned='';i.updated=new Date().toISOString();i.notes=(i.notes?i.notes+' · ':'')+'Tramos '+a.id+' y '+b.id;
-  state.incidents.push(a,b);persist();selectedId=a.id;render();toast('Tramos #'+a.id+' y #'+b.id+' creados.')
+async function applySplit(i,mode){
+  const sp=suggestSplit(i),choice=splitChoice(sp,mode);
+  if(!choice){toast('Revisa la disponibilidad de los tramos.',true);return}
+  const line=(part,id)=>displayHours(part)+' · '+(id?personName(id):'Pendiente de cobertura');
+  if(!await requestNotice({title:'Dividir incidencia #'+i.id,message:line(sp.first,choice.one)+' / '+line(sp.second,choice.two),action:'Guardar tramos'}))return;
+  const {a,b,message}=storeParts(i,sp,choice);
+  selectedId=choice.one&&!choice.two?b.id:a.id;
+  persist();render();toast(message)
 }
 // Interacciones y persistencia de la aplicación.
 document.addEventListener('click',async event=>{
@@ -1228,6 +1545,11 @@ document.addEventListener('click',async event=>{
   const nav=event.target.closest('[data-nav]');if(nav){navigate(nav.dataset.nav);return}
   const target=event.target.closest('[data-action]');if(!target)return;
   const action=target.dataset.action,id=target.dataset.id;
+  if(action==='incident-today'||action==='incident-all'||action==='incident-reset'){
+    resetIncidentFilters();incidentFrom=incidentTo='';month=currentOperationalDay().slice(0,7);
+    if(action==='incident-all'){const dates=state.incidents.map(operationDate).sort();incidentFrom=dates[0]||'';incidentTo=dates.at(-1)||'';}
+    if(action==='incident-today')incidentFrom=incidentTo=currentOperationalDay();render();return;
+  }
   if(action==='role-individual'){openIndividual();return}
   if(action==='generate-role'){generateRole();return}
   if(action==='mode-range'){rangeStart=month+'-01';rangeEnd=plusDate(addMonths(month,1)+'-01',-1);scheduleMode='range';render();return}
@@ -1246,21 +1568,23 @@ document.addEventListener('click',async event=>{
   if(action==='prev-month'||action==='next-month'){moveMonth(action==='prev-month'?-1:1);return}
   if(action==='new-incident'){newIncident(null,{date:target.dataset.date,shift:target.dataset.shift});return}
   if(action==='select-quick-candidate'){selectQuickCandidate(target.dataset.person);return}
-  if(action==='select-quick-pair'){selectQuickPair();return}
+  if(action==='select-part'){selectPart(target.dataset.mode);return}
   if(action==='clear-quick-choice'){clearQuickChoice();return}
   
   
   if(action==='open-incident'){openDrawer(id);return}
   if(action==='close-drawer'){closeDrawer();return}
   if(action==='close-modal'){closeModal();return}
-  if(action==='edit-incident'){newIncident(incident(id));return}
+  if(action==='edit-incident'){const i=incident(id);if(i.status==='Dividido'){toast('Edita los tramos por separado.',true);return}newIncident(i);return}
   if(action==='edit-shift'){editShift(id,target.dataset.date);return}
   if(action==='edit-person'){editPerson(id);return}
   if(action==='reset-shift'){
     const date=target.dataset.date;
+    if(hasManualAbsence(date,id)){toast('Cancela o elimina primero la incidencia asociada.',true);return}
     if(state.overrides?.[date]){delete state.overrides[date][id];if(!Object.keys(state.overrides[date]).length)delete state.overrides[date]}
     persist();closeModal();render();toast('Horario original restaurado.');return
   }
+  if(action==='unassign-planned'){await unassignPlanned(id);return}
   if(action==='assign-candidate'){
     const i=incident(id),p=person(target.dataset.person);if(!i||!p)return;
     if(['Cancelado','Dividido','Realizado','No se trabaja'].includes(i.status)||closedOverlap(i)){toast('Este registro ya no admite cobertura.',true);return}
@@ -1272,7 +1596,7 @@ document.addEventListener('click',async event=>{
     const i=incident(id);if(!i||!await requestNotice({title:'Eliminar incidencia #'+i.id,message:'Se eliminará definitivamente el registro y se liberará el tiempo extra reservado. Esta acción no se puede deshacer.',action:'Eliminar incidencia',danger:true}))return;
     state.incidents=state.incidents.filter(x=>x.id!==i.id);persist();closeDrawer();render();toast('Registro eliminado.');return
   }
-  if(action==='split-incident'||action==='split-assign'){const i=incident(id);if(i)await applySplit(i,action==='split-assign');return}
+  if(action==='assign-part'){const i=incident(id);if(i)await applySplit(i,target.dataset.mode);return}
   if(action==='export-incidents'){exportIncidents();return}
   if(action==='export-backup'){exportBackup();return}
   if(action==='import-excel'){$('#excelFile').click();return}
@@ -1296,7 +1620,14 @@ document.addEventListener('change',event=>{
   else if(t.id==='roleStart'){if(/^\d{4}-\d{2}$/.test(t.value)){individualStart=t.value;individualMonth=t.value;refreshIndividual()}}
   
   else if(t.id==='dayInput'){if(t.value)selectDay(t.value)}
-  else if(t.id==='monthInput'){if(t.value){if(view==='incidents'&&t.value!==month)resetIncidentFilters();month=t.value;if(view==='schedule')daySelected=dateWithRole(month);render()}}
+  else if(t.id==='incidentPerson'||t.id==='incidentReason'){
+    setQuickFilter(t.id==='incidentPerson'?'absent':'reason',t.value);render()
+  }else if(t.id==='incidentFrom'||t.id==='incidentTo'){
+    if(t.id==='incidentFrom')incidentFrom=t.value;else incidentTo=t.value;
+    if(incidentFrom&&incidentTo&&incidentFrom>incidentTo){if(t.id==='incidentFrom')incidentTo=incidentFrom;else incidentFrom=incidentTo}
+    render()
+  }
+  else if(t.id==='monthInput'){if(t.value){if(view==='incidents'){resetIncidentFilters();incidentFrom=incidentTo='';}month=t.value;if(view==='schedule')daySelected=dateWithRole(month);render()}}
   else if(t.id==='onlyActive'){onlyActive=t.checked;render()}
   else if(t.id==='incDate'||t.id==='incShift'){changeQuickRole(true)}
   else if(t.id==='incBlock'){incidentChoice=null;$('#incStatus').value='Pendiente';changeQuickBlock()}
@@ -1319,10 +1650,24 @@ document.addEventListener('submit',async event=>{
   if(form.id==='personForm'){
     const p=person(form.dataset.id);if(!p)return;
     const name=$('#personName').value.trim();if(!name){toast('Captura el nombre.',true);return}
-    p.name=name;p.active=!p.external&&$('#personActive').checked&&!/^NUEVO\b/i.test(name);persist();render();openSettings('people');toast('Colaborador actualizado.');return
+    if(isFelix(p))p.weekendSupport=$('#personActive').checked;
+    const filled=changeStaffName(p,name);
+    p.active=!p.external&&(filled||$('#personActive').checked)&&!vacancyName(name);
+    persist();render();openSettings('people');toast('Colaborador actualizado.');return
   }
   if(form.id==='shiftForm'){
     const date=form.dataset.date,id=form.dataset.id,code=$('#shiftCode').value;
+    if(roleAbsenceTypes[code]){
+      if(vacancyName(personName(id))){toast('Asigna un turno o descanso a la vacante.',true);return}
+      const base=effective(date,id),spec=shiftSpec(base,date);
+      if(!TURN_CODES.includes(base)||isClosedShift(date,base)){toast('Selecciona primero un turno operativo para generar la cobertura.',true);return}
+      const existing=dayAbsences(date,id).find(i=>{const r=interval(i),t=shiftRange(base,date);return r.start===t.start&&r.end===t.end});
+      if(existing){if(absenceCode(existing)===code){closeModal();return}newIncident(existing);return}
+      const reason=roleAbsenceTypes[code];
+      state.incidents.push({id:state.nextId++,date,start:spec.start,end:spec.end,type:reason,reason,absent:id,assigned:'',status:'Pendiente',notes:'',source:'Rol',updated:new Date().toISOString()});
+      persist();closeModal();render();toast('Incidencia creada · pendiente de cobertura.');return;
+    }
+    if(hasManualAbsence(date,id)){toast('Edita o cancela primero la incidencia asociada para cambiar el turno.',true);return}
     state.overrides??={};state.overrides[date]??={};
     state.overrides[date][id]=code;persist();closeModal();render();toast('Horario ajustado.');return
   }
@@ -1335,7 +1680,7 @@ $('#excelFile').addEventListener('change',async event=>{
     const imported=await parseExcel(file);
     const overrideCount=Object.values(state.overrides||{}).reduce((s,x)=>s+Object.keys(x).length,0);
     if(!await requestNotice({title:'Importar rol de Excel',message:'Se cargará '+imported.source.sheet+' del '+dateLabel(imported.source.first,true)+' al '+dateLabel(imported.source.last,true)+'. Se conservarán las incidencias'+(overrideCount?' y se restablecerán '+overrideCount+' ajustes manuales del rol':'')+'.',action:'Importar rol'}))return;
-    for(const [d,original] of Object.entries(INITIAL.calendar)){if(d<CHANGE_DATE&&!imported.calendar[d])imported.calendar[d]=historicalForStaff(original,imported.staff)}
+    for(const [d,original] of Object.entries(INITIAL.calendar)){if(d<SHIFT_HOURS_FROM&&!imported.calendar[d])imported.calendar[d]=historicalForStaff(original,imported.staff)}
     imported.source.first=Object.keys(imported.calendar).sort()[0];imported.source.historic=INITIAL.source.historic;
     state.staff=imported.staff;state.calendar=imported.calendar;state.source=imported.source;state.overrides={};state.schemaVersion=4;applyClosures(state);persist();daySelected=currentOperationalDay();month=daySelected.slice(0,7);scheduleMode='day';closeModal();navigate('schedule');toast('Rol actualizado. Las sugerencias ya usan el nuevo archivo.')
   }catch(err){console.error(err);toast(err.message||'No fue posible leer el archivo.',true)}
@@ -1348,10 +1693,15 @@ $('#backupFile').addEventListener('change',async event=>{
     const parsed=JSON.parse(await file.text()),data=parsed.data||parsed;
     if(!validState(data)||!Number.isFinite(+data.settings.rest))throw Error('Este JSON no es un respaldo válido del sistema.');
     if(!await requestNotice({title:'Restaurar respaldo',message:'El respaldo sustituirá los datos actuales del sistema de horarios, incluidos los cambios guardados. Esta acción no se puede deshacer.',action:'Restaurar respaldo',danger:true}))return;
-    state=migrateData(data);daySelected=currentOperationalDay();month=daySelected.slice(0,7);scheduleMode='day';persist();closeModal();navigate('schedule');toast('Respaldo cargado; consulta el estado de guardado.')
+    state=migrateData(data);state.cleanStart2027=true;daySelected=currentOperationalDay();month=daySelected.slice(0,7);scheduleMode='day';persist();closeModal();navigate('schedule');toast('Respaldo cargado; consulta el estado de guardado.')
   }catch(err){toast(err.message||'No se pudo restaurar el respaldo.',true)}
   finally{event.target.value=''}
 });
-// Arranque directo en el rol mensual.
-render();
-
+// Los datos del rol ya están guardados. Esta actualización no reinicia el calendario.
+function startRoster(){
+  const before=JSON.stringify(state);
+  restoreReleasedShifts();syncVacancy();
+  if(before!==JSON.stringify(state))persist();
+  render()
+}
+startRoster();

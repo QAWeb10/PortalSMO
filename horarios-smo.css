@@ -84,3 +84,38 @@ html,body{font-family:Inter,"Segoe UI",Arial,sans-serif;background:var(--bg);col
 .smo-notice-actions .smo-notice-destructive:hover{background:#961d14;border-color:#961d14}
 @media(max-width:450px){.smo-notice-heading{padding:19px 16px 16px;gap:10px}.smo-notice-heading h2{font-size:17px}.smo-notice-actions{padding:12px 16px}.smo-notice-field{margin:0 16px 16px}}
 @media print{.smo-notice{display:none!important}}
+
+/* Edición del rol individual e incidencias derivadas del registro único. */
+.role-edit{border:0;background:transparent;color:inherit;cursor:pointer;padding:3px;display:inline-flex;border-radius:5px}.role-edit:hover,.role-edit:focus-visible{background:#ffffffa0;outline:1px solid #0878d1}.role-absence{display:block;width:100%;box-sizing:border-box;text-align:left;border:0;border-radius:4px;background:#fff0ed;color:#a5261c;padding:3px 5px;margin-top:4px;font:inherit;font-size:11px;overflow-wrap:anywhere}button.role-absence{cursor:pointer}.cal-btn.has-absence{box-shadow:inset 0 -2px #b42318}.shift.absence-code,.role-cell.absence-code{background:#fee8e7;color:#a5261c}.role-day{flex-wrap:wrap}
+
+.incident-navigation{display:grid;gap:10px}.incident-query{display:flex;flex-wrap:wrap;align-items:end;gap:10px}.incident-query label{display:grid;gap:4px;font-size:12px;font-weight:650;min-width:130px;flex:1}.incident-query input,.incident-query select{min-width:0;width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;background:white;color:var(--ink)}
+
+/* Tiempo extra destacado, sin alterar el código del turno. */
+.cal-btn.has-extra:not(.closed-shift){background:#ffe1df!important;color:#a51c17!important;outline:2px solid #c62828;outline-offset:-2px;font-weight:800}.cal-btn.has-extra::after{background:#c62828!important}.role-cell.role-has-extra:not(.closed-role){box-shadow:inset 0 0 0 2px #c62828}.role-extra,.day-coverage-tag{background:#ffe1df!important;color:#a51c17!important;font-weight:800;border-radius:4px;padding:3px 5px}
+
+
+.incident-table-card .data-table td{padding:8px 9px}
+.duty-cell{min-width:175px;max-width:255px}
+.duty-hours{white-space:nowrap}
+
+.duty{font-size:12.5px;line-height:1.45;white-space:normal;overflow-wrap:anywhere}
+.duty+.duty{margin-top:5px;border-top:1px solid #d8e0e9;padding-top:5px}
+.duty time{display:block;font-size:11px;color:#586a80}
+.duty .duty-name{display:block}
+.incident-table-card .data-table tbody td{border-bottom:0}
+.incident-table-card .data-table tbody tr.folio-start td{border-top:1px solid #b9c7d6}
+.incident-table-card .data-table tbody tr.folio-part td{border-top:1px solid #d6dfe9}
+
+.incident-table-card tr.duty-many{--row-bg:#eef8f1;--row-focus:#e0f1e6}
+.incident-table-card tr.duty-one{--row-bg:#fff8df;--row-focus:#fff1c3}
+.incident-table-card tr.duty-empty{--row-bg:#fff0ef;--row-focus:#ffe2df}
+.incident-table-card .data-table tbody tr.clickable{background:var(--row-bg,#fff)}
+.incident-table-card .data-table tbody tr.clickable:is(:hover,:focus-visible,.editing-part){background:var(--row-focus,#f1f5f9)}
+.incident-table-card .data-table tbody tr.clickable td{background:transparent}
+.incident-table-card .data-table tr.editing-part .duty-hours{box-shadow:inset 3px 0 #748ba2}
+.detail-summary .release-assignment{display:block;margin-top:6px}
+
+.incident-table-card .td-incident{min-width:115px}
+.incident-table-card .incident-filter-trigger{gap:5px}
+.incident-table-card .data-table th{padding-inline:6px}
+.incident-table-card .data-table{min-width:1090px}
