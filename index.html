@@ -6,7 +6,7 @@
 <title>PortalSMO</title>
 <link rel="preconnect" href="https://wpitemofrqzjcsetmmim.supabase.co">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<script src="portal-auth-smo-gestion-original-20261222.js?v=20261223-admin12"></script>
+<script src="portal-auth-smo-gestion-original-20261222.js?v=20261223-admin13"></script>
 </head>
 <body>
 <style>
@@ -3382,11 +3382,6 @@ INGRESAR
       </div>
     </section>
 
-    <div id="smoHerramientas" style="display:none;margin:12px 0">
-<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
-<button type="button" class="btn btn-secondary" data-smo-panel="alertas">Administrar registros</button>
-<button type="button" class="btn btn-secondary" data-smo-panel="verificar">Comprobar accesos del admin</button>
-</div></div>
 <div class="home-management-row" id="homeManagementRow"  style="display:none">
     <section class="home-management-block" id="homeRespaldoSection" style="display:none">
       <div class="home-section-head"><div><div class="home-section-kicker">ADMINISTRACIÓN · MANTENIMIENTO</div><h2>Respaldo y almacenamiento</h2></div></div>
@@ -3396,6 +3391,12 @@ INGRESAR
         <span class="home-card-text"><span class="tituloBoton">Respaldo y almacenamiento</span><span class="subtituloBoton">PDF y fotografías por fecha</span></span><span class="home-arrow" aria-hidden="true">›</span>
       </button>
       <button id="btnPortalUsers" class="home-card home-data" style="display:none" onclick="administrarUsuarios()"><span class="home-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="7" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3M16 4a3 3 0 0 1 0 6M17 13a5 5 0 0 1 4 5v2"/></svg></span><span class="home-card-text"><span class="tituloBoton">Administración de usuarios</span><span class="subtituloBoton">Crear y gestionar visualizadores</span></span><span class="home-arrow">›</span></button>
+      </div>
+      <div id="smoHerramientas" style="display:none;margin:8px 0 0">
+        <div style="display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center">
+          <button type="button" class="smo13-inline" data-smo-panel="alertas" hidden>Administrar registros</button>
+          <button type="button" class="smo13-inline" data-smo-panel="verificar" hidden>Comprobar accesos del admin</button>
+        </div>
       </div>
     </section>
     <section class="home-management-block" id="homePlanningSection" style="display:none">
@@ -6643,7 +6644,7 @@ html.smo-session-pending body:has(#loginBox:not(.hidden))::before,html.smo-sessi
 @media(max-width:800px){#homeBox #homeManagementRow #homeRespaldoSection .home-admin-card-grid,#homeBox #homeManagementRow #homePlanningSection .home-admin-card-grid {grid-template-columns:repeat(2,minmax(0,1fr))!important;}}
 @media(max-width:560px){#homeBox #homeManagementRow #homeRespaldoSection .home-admin-card-grid,#homeBox #homeManagementRow #homePlanningSection .home-admin-card-grid {grid-template-columns:minmax(0,1fr)!important;grid-auto-rows:88px!important;}#homeBox #homeManagementRow #homeRespaldoSection .home-card,#homeBox #homeManagementRow #homePlanningSection .home-card {height:88px!important;min-height:88px!important;}}
 </style>
-\x3cscript src="smo-admin-v12.js?v=20261223-admin12"><\/script>
+\x3cscript src="smo-admin-v12.js?v=20261223-admin13"><\/script>
 </body>
 </html>
 `);
