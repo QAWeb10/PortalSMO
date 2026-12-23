@@ -1,5 +1,6 @@
 (()=>{
 'use strict';
+const PRIMARY_URL='https://wpitemofrqzjcsetmmim.supabase.co', PRIMARY_KEY='sb_publishable_lHlAJ8Q2lThBAd9oDy69cw_QkSTlJLu';
 const ADMIN_EMAIL='guillipotter@gmail.com';
 const NAME='Felix Montoya', ADMIN_ID='39e8730a-78a2-4a7c-9f7a-1dd6e9a9fed3', KEY='portalsmo-reporte-alerta-auth-20261222-v1';
 const ANALYTICS_URL='https://mefshrfkdtmvfrcpzumi.supabase.co', ANALYTICS_PUBLIC_KEY='sb_publishable_l5ePHIP97cfvmMIKQw9Ilg_7KnK94Ty', ANALYTICS_KEY='portalsmo-dashboards-auth-20261222-v1', ANALYTICS_ADMIN_ID='eecc6590-9333-4ad8-af3d-6079fbaffbc9';
@@ -29,7 +30,7 @@ async function getClient(){
           }
         );
         }
-      return client=window.supabase.createClient('https://wpitemofrqzjcsetmmim.supabase.co','sb_publishable_lHlAJ8Q2lThBAd9oDy69cw_QkSTlJLu',{
+      return client=window.supabase.createClient(PRIMARY_URL,PRIMARY_KEY,{
         auth:{
           storageKey:KEY,persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}
         }
@@ -76,7 +77,7 @@ function resolveOperationalClient(){
  const r=role();
  if(r==='ADMIN'&&primaryUser&&client)return client;
  if(!operationalAnon){
-   operationalAnon=window.supabase.createClient('https://wpitemofrqzjcsetmmim.supabase.co','sb_publishable_lHlAJ8Q2lThBAd9oDy69cw_QkSTlJLu',{auth:{storageKey:'portalsmo-anon-operaciones-20261222',persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+   operationalAnon=window.supabase.createClient(PRIMARY_URL,PRIMARY_KEY,{auth:{storageKey:'portalsmo-anon-operaciones-20261222',persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
  }
  return operationalAnon;
 }
@@ -109,6 +110,7 @@ function restoreViewer(u){
  }catch{}
 }
 async function check(){
+ const backupPage=location.pathname.split('/').pop().toLowerCase()==='respaldo-almacenamiento.html';
  resetState();
  const hadPrimary=!!ls.getItem(KEY),hadAnalytics=!!ls.getItem(ANALYTICS_KEY);
  if(ls.getItem('tipoUsuario')==='INVITADO')return false;
@@ -119,13 +121,16 @@ async function check(){
    if(!error&&valid(data?.user)){
     primaryUser=data.user;verified=true;ls.setItem('usuarioPortal',NAME);
     ls.setItem('adminPortal','true');ls.setItem('permisoDashboards','true');
+    if(backupPage)return true;
     if(hadAnalytics)await connectAnalytics(primaryUser);
     else analyticsIssue='Inicia sesión nuevamente para conectar Dashboards';
     return true;
    }
-  }catch{}
+   if(backupPage&&error&&(!error.status||error.status>=500||error.status===429))throw error;
+  }catch(e){if(backupPage)throw e;}
   ls.removeItem(KEY);
  }
+ if(backupPage)return false;
  // Los visualizadores se registran y se autentican únicamente en Dashboards.
  if(hadAnalytics){
   try{
@@ -159,6 +164,58 @@ async function login(email,password){
  return {nombre:viewerName(viewer),admin:false,rol:'VISUALIZADOR',cuadrilla:'VISUALIZADOR',area:viewerArea(viewer)};
 }
 function profile(){return viewer?{nombre:viewerName(viewer),rol:'VISUALIZADOR',cuadrilla:'VISUALIZADOR',area:viewerArea(viewer)}:null;}
+// El Centro de Respaldo trabaja sólo en Reporte Alerta de Calidad.
+// No reiniciar el estado del portal ni consultar Dashboards por cada lote.
+let renewingStorageSession=null;
+async function storageSession(rejectedToken){
+ const c=client;
+ if(!isAdmin()||!valid(primaryUser)||!c)throw Error('Inicia sesión como administrador de Reporte Alerta de Calidad.');
+ let {data,error}=await c.auth.getSession();
+ if(error||!data?.session?.access_token)throw Error('No hay una sesión activa de Reporte Alerta de Calidad. Vuelve a iniciar sesión.');
+ const session=data.session;
+ if(session.user?.id!==ADMIN_ID)throw Error('La cuenta activa no coincide con el administrador del respaldo.');
+ if((rejectedToken&&session.access_token===rejectedToken)||
+    (session.expires_at&&session.expires_at*1000<=Date.now()+60000)){
+   if(!renewingStorageSession)renewingStorageSession=c.auth.refreshSession().finally(()=>{renewingStorageSession=null;});
+   ({data,error}=await renewingStorageSession);
+   if(error||!data?.session?.access_token)throw Error('No se pudo renovar la sesión de Reporte Alerta de Calidad. Vuelve a iniciar sesión.');
+ }
+ if(!isAdmin()||!valid(primaryUser)||data.session.user?.id!==primaryUser.id||!ls.getItem(KEY)){
+   throw Error('La sesión del administrador cambió. Vuelve al portal.');
+ }
+ return data.session.access_token;
+}
+async function storageAdmin(body={},timeout=120000){
+ const action=body.accion||'validar_administrador';
+ const readOnly=['validar_administrador','diagnostico_servidor','historial_depuracion','consultar_eliminadas','inventario_general'].includes(action);
+ if(!readOnly&&!['depurar_fotos','limpieza_general'].includes(action))throw Error('Operación de respaldo desconocida.');
+ let token=await storageSession();
+ for(let attempt=0;attempt<2;attempt++){
+   let r,result;
+   try{
+     r=await fetch(PRIMARY_URL+'/functions/v1/portal-storage-admin-',{
+       method:'POST',headers:{Authorization:'Bearer '+token,apikey:PRIMARY_KEY,'Content-Type':'application/json'},
+       body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(timeout)
+     });
+     result=await r.json().catch(()=>null);
+   }catch(e){
+     const cause=['AbortError','TimeoutError'].includes(e.name)?'Tiempo de espera agotado.':'No hay conexión con el servicio de respaldo.';
+     throw Error(cause+(readOnly?'':' Revisa el inventario antes de repetir la operación.'));
+   }
+   // Sólo se repiten lecturas. Una escritura sin confirmación se concilia con el inventario.
+   if(r.status===401&&readOnly&&attempt===0){token=await storageSession(token);continue;}
+   if(r.status===401)throw Error('HTTP 401. El servidor de respaldo rechazó la sesión de Reporte Alerta de Calidad. Revisa la versión de portal-storage-admin- en ese proyecto.');
+   if(r.status===403)throw Error('HTTP 403. La función de respaldo no reconoce al administrador actual. Revisa el identificador y el rol configurados en Supabase.');
+   if(r.status===404)throw Error('HTTP 404. No se encontró portal-storage-admin- en Reporte Alerta de Calidad.');
+   if(!r.ok||result?.ok!==true||result.administrador===false){
+     const message=typeof result?.mensaje==='string'?result.mensaje:'';
+     throw Error('HTTP '+r.status+'. '+(message||(r.status===400?'La función de respaldo rechazó la operación '+action+'.':'Respuesta de respaldo no confirmada.')));
+   }
+   if(action==='validar_administrador'&&result.administrador!==true)throw Error('El servidor no confirmó el acceso del administrador.');
+   return result;
+ }
+}
+
 async function manageUsers(body){
  if(!isAdmin())throw Error('Acceso denegado');
  if(!analyticsReady||!analytics)throw Error('Dashboards: '+(analyticsIssue||'cierra sesión e inicia nuevamente con el administrador'));
@@ -271,7 +328,7 @@ function canAccess(path){
     return (access[decodeURIComponent(path).split('/').pop().toLowerCase()]||[]).includes(role());
     }
 window.PortalAuth=Object.freeze({
-    isAdmin,login,logout,check,watch,role,canAccess,profile,manageUsers,
+    isAdmin,login,logout,check,watch,role,canAccess,profile,manageUsers,storageAdmin,
     canViewReports:()=>["ADMIN","CALIDAD","VISUALIZADOR"].includes(role()),
     operationalClient:()=>operationalData,
     primaryClient:()=>{
