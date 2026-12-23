@@ -6,7 +6,7 @@
 <title>PortalSMO</title>
 <link rel="preconnect" href="https://wpitemofrqzjcsetmmim.supabase.co">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<script src="portal-auth-smo-gestion-original-20261222.js">
+<script src="portal-auth-smo-gestion-original-20261222.js?v=20261223-admin12">
 </script>
 </head>
 <body>
@@ -6855,6 +6855,7 @@ body.qa-dialog-open{
     <div class="card-head"><h2><span class="section-number">05</span> Observaciones y cierre</h2><small>Resultado automático</small></div>
     <div class="card-body">
       <div id="hallazgosLista" hidden></div>
+      <button id="btnHallazgoAdmin" hidden type="button" class="btn btn-secondary btn-small hidden" onclick="agregarHallazgo()">＋ Hallazgo adicional</button>
       <div class="field"><label for="observacionesFinales">Observaciones finales</label><textarea id="observacionesFinales" rows="3" oninput="cambioCampo('observacionesFinales',this.value)"></textarea></div>
       <div class="field"><label>Resultado estimado</label><div id="resultadoEstimado" class="result-banner">Pendiente de cierre</div></div>
       <div id="continuidadInfo" class="field"></div><div id="accionesRecorrido" class="qa-cierre-opciones"><div><button class="btn btn-primary" onclick="finalizarAuditoria()">Terminar mi recorrido</button><small>Guarda y bloquea mi revisión; otro analista puede iniciar la suya.</small></div><div><button class="btn btn-secondary" onclick="finalizarAuditoria(true)">Cerrar embarque definitivamente</button><small>Cierra la auditoría conservando las respuestas y alertas.</small></div></div>
@@ -6955,7 +6956,8 @@ body.qa-dialog-open{
       <button type="button" data-acceso="reportes" class="btn btn-secondary auditorias-inicio-btn hidden" onclick="irVista('reportes'); return false;">REPORTES</button>
       <button type="button" id="btnAccesoRequisitos" class="btn btn-secondary auditorias-inicio-btn hidden" onclick="irVista('requisitos'); return false;">REQUERIMIENTOS ESPECIALES</button>
       <button type="button" id="btnAccesoPapeleta" class="btn btn-secondary auditorias-inicio-btn hidden" onclick="irVista('imprimir'); return false;">IMPRIMIR PAPELETA</button>
-      <a href="index.html" class="btn btn-secondary auditorias-inicio-btn" style="text-decoration:none;display:flex;align-items:center;justify-content:center;">INICIO</a>
+      <button id="btnAdministrarEmbarques" type="button" hidden class="btn btn-secondary auditorias-inicio-btn hidden" onclick="qaAdminPanel()">ADMINISTRAR AUDITORÍAS</button>
+      <a href="index.html"  class="btn btn-secondary auditorias-inicio-btn" style="text-decoration:none;display:flex;align-items:center;justify-content:center;">INICIO</a>
       <p id="mensajeAccesoEmbarques" class="hidden" style="margin:10px 0 0;text-align:center;font-size:13px;color:#526579">No tienes acceso a este módulo.</p>
 
     </div>
@@ -6990,11 +6992,7 @@ const $=id=>document.getElementById(id);
 
 
 
-const isAdmin=()=>{try{
-  const sesion=JSON.parse(localStorage.getItem("sesionActiva")||"null");
-  const usuario=String(localStorage.getItem("usuarioPortal")||"").trim();
-  return PortalAuth.isAdmin() && !!usuario && !!sesion?.datos?.nombre && String(sesion.datos.nombre).trim()===usuario;
-}catch(e){return false;}};
+const isAdmin=()=>PortalAuth.isAdmin();
 const areaSesion=()=>{try{const sesion=JSON.parse(localStorage.getItem("sesionActiva")||"{}");return String(sesion?.datos?.area||"").trim().toUpperCase();}catch(e){return "";}};
 const isOperaciones=()=>PortalAuth.role()==="OPERACIONES";
 const puedeAuditar=()=>isAdmin()||PortalAuth.role()==="CALIDAD";
@@ -7004,6 +7002,9 @@ function aplicarPermisosEmbarques(){
   document.querySelectorAll('[data-acceso="reportes"]').forEach(el=>el.classList.toggle("hidden",!PortalAuth.canViewReports()));
   const req=$("btnAccesoRequisitos"),pap=$("btnAccesoPapeleta"),msg=$("mensajeAccesoEmbarques");
   if(req)req.classList.toggle("hidden",!isAdmin());
+  for(const id of ['btnAdministrarEmbarques','btnHallazgoAdmin','qaAdminAud']){
+    const b=$(id);if(b){b.hidden=!isAdmin();b.classList.toggle('hidden',!isAdmin());}
+  }
   if(pap)pap.classList.toggle("hidden",!puedeImprimirPapeleta());
   if(msg)msg.classList.toggle("hidden",PortalAuth.canViewReports()||puedeImprimirPapeleta());
   if(!puedeAuditar()){document.querySelectorAll(".nav-dash a.current").forEach(el=>el.classList.add("hidden"));["vistaHome","vistaNueva","vistaAuditoria","vistaContinuar","vistaReportes","vistaRequisitos"].forEach(id=>{const el=$(id);if(el)el.classList.add("hidden");});}
@@ -7808,6 +7809,11 @@ async function eliminarRequisito(id,cliente){
 
 
 
+function agregarHallazgo(){
+ if(!isAdmin()||!recorridoEditable()||cierreAlertasEnCurso)return;
+ audit.hallazgos.push({id:uid(),origen:'MANUAL',clasificacion:'',descripcion:'',fotos:[]});
+ renderHallazgos();scheduleSave();
+}
 function renderHallazgos(){
   const box=$("hallazgosLista");
   if(!box||!audit)return;
@@ -7951,8 +7957,8 @@ function renderContinuidad(){
   const cambioEco=!!(patio?.["TRAILER NUMBER"]&&audit.datos.eco&&!ecoIgual(patio["TRAILER NUMBER"],audit.datos.eco));
   el.classList.toggle("qa-espera",espera);
   const etiqueta=intervencionAdmin(audit)?"EDICIÓN ADMINISTRATIVA · "+estado:espera?"UNIDAD RECHAZADA · ESPERANDO REEMPLAZO":edit?(intervencionAdmin(audit)?"EDICIÓN ADMINISTRATIVA · RECORRIDO EN CURSO":"RECORRIDO EN CURSO"):estado==="PENDIENTE DE RECORRIDO"?"RECORRIDO GUARDADO · SOLO LECTURA":"RECORRIDO DE "+(responsableRecorrido(audit)||"OTRO ANALISTA")+" · SOLO LECTURA";
-  const texto=intervencionAdmin(audit)?"Puedes editar y guardar sin iniciar otro recorrido. El cierre administrativo no libera el embarque.":espera?"La unidad rechazada y sus alertas están guardadas. Registra la nueva caja para volver a validarla."+(audit.datos.motivo_rechazo?" Motivo: "+audit.datos.motivo_rechazo:""):edit?(intervencionAdmin(audit)?"Puedes completar y cerrar este recorrido sin cambiar al analista responsable.":"Tus respuestas y evidencias pertenecen a este recorrido. Al terminarlo quedarán bloqueadas."):"El registro anterior está protegido. Inicia un recorrido propio para continuar.";
-  const acciones=(intervencionAdmin(audit)?'<button class="btn btn-secondary btn-small" onclick="qaForzarCierreV10()">Cerrar como administrador</button>':"")+(["FINALIZADA","CERRADO EN SISTEMA","CANCELADA","CERRADO POR ADMINISTRADOR"].includes(estado)?"":edit?(cambioEco?'<button class="btn btn-secondary btn-small" onclick="iniciarSiguienteRecorrido(true)">Registrar cambio de caja</button>':''):espera?'<button class="btn btn-primary btn-small" onclick="iniciarSiguienteRecorrido(true)">Registrar unidad de reemplazo</button><button class="btn btn-secondary btn-small" onclick="cerrarPorRechazo()">Finalizar por rechazo</button>':'<button class="btn btn-primary btn-small" onclick="iniciarSiguienteRecorrido(false)">Iniciar mi recorrido</button><button class="btn btn-secondary btn-small" onclick="iniciarSiguienteRecorrido(true)">Registrar otra caja</button>');
+  const texto=intervencionAdmin(audit)?"Puedes editar y guardar sin iniciar otro recorrido. Usa el cierre administrativo para cerrar sin liberar.":espera?"La unidad rechazada y sus alertas están guardadas. Registra la nueva caja para volver a validarla."+(audit.datos.motivo_rechazo?" Motivo: "+audit.datos.motivo_rechazo:""):edit?(intervencionAdmin(audit)?"Puedes completar y cerrar este recorrido sin cambiar al analista responsable.":"Tus respuestas y evidencias pertenecen a este recorrido. Al terminarlo quedarán bloqueadas."):"El registro anterior está protegido. Inicia un recorrido propio para continuar.";
+  const acciones=(intervencionAdmin(audit)?'<button class="btn btn-secondary btn-small" onclick="qaForzarCierreV10()">Cerrar como administrador</button>':"")+(["FINALIZADA","CERRADO EN SISTEMA","CANCELADA","CERRADO POR ADMINISTRADOR"].includes(estado)?"":edit&&!espera&&estado!=="PENDIENTE DE RECORRIDO"?(cambioEco?'<button class="btn btn-secondary btn-small" onclick="iniciarSiguienteRecorrido(true)">Registrar cambio de caja</button>':''):espera?'<button class="btn btn-primary btn-small" onclick="iniciarSiguienteRecorrido(true)">Registrar unidad de reemplazo</button><button class="btn btn-secondary btn-small" onclick="cerrarPorRechazo()">Finalizar por rechazo</button>':'<button class="btn btn-primary btn-small" onclick="iniciarSiguienteRecorrido(false)">Iniciar mi recorrido</button><button class="btn btn-secondary btn-small" onclick="iniciarSiguienteRecorrido(true)">Registrar otra caja</button>');
 
   const expandidos=[...el.querySelectorAll(".qa-historial details")].map(x=>x.open);
   el.innerHTML='<div class="qa-flujo-head"><b>'+esc(etiqueta)+'</b><div class="qa-workflow-buttons">'+acciones+'</div></div>'+
@@ -8102,8 +8108,9 @@ async function iniciarSiguienteRecorrido(reemplazo=false){
   const r=audit;const estado=estadoRecorrido(r);
   if(estado==="ESPERA DE REEMPLAZO"&&!reemplazo)return toast("Registra la caja de reemplazo antes de continuar.");
   if(["FINALIZADA","CERRADO EN SISTEMA","CANCELADA","CERRADO POR ADMINISTRADOR"].includes(estado))return toast("El embarque está cerrado.");
-  if(recorridoEditable(r)&&!reemplazo)return toast("Termina primero tu recorrido.");
-  if(recorridoEditable(r)&&reemplazo&&desviacionesUnidad(r).length&&bloqueoPorUnidad(r))return toast("Primero usa Rechazar esta unidad para registrar sus desviaciones.");
+  const activo=recorridoEditable(r)&&!["ESPERA DE REEMPLAZO","PENDIENTE DE RECORRIDO"].includes(estado);
+  if(activo&&!reemplazo)return toast("Termina primero tu recorrido.");
+  if(activo&&reemplazo&&desviacionesUnidad(r).length&&bloqueoPorUnidad(r))return toast("Primero usa Rechazar esta unidad para registrar sus desviaciones.");
   cierreAlertasEnCurso=true;
   try{
     if(!navigator.onLine)throw new Error("Se necesita conexión para iniciar otro recorrido.");
@@ -8129,7 +8136,7 @@ async function iniciarSiguienteRecorrido(reemplazo=false){
     }
     const siguiente=construirSiguiente(r,reemplazo,caja);
 
-    const {data:remoto,error}=await sb.rpc("emb_iniciar_recorrido",{p_id:String(r.id),p_version:r.version,p_payload:payload(siguiente),p_auditor:userName(),p_alertas:r.datos.resultados_alertas||[]});
+    const {data:remoto,error}=await sb.rpc(isAdmin()?"smo_emb_iniciar_v12":"emb_iniciar_recorrido",{p_id:String(r.id),p_version:r.version,p_payload:payload(siguiente),p_auditor:userName(),p_alertas:r.datos.resultados_alertas||[]});
     if(error)throw error;
     if(!remoto?.updated_at)throw new Error("No se confirmó el recorrido. Consulta nuevamente el registro.");
     siguiente.version=remoto.updated_at;
@@ -8303,8 +8310,9 @@ async function abrirAuditoria(id){
     if(!isAdmin()&&["FINALIZADA","CERRADO EN SISTEMA","CANCELADA","CERRADO POR ADMINISTRADOR"].includes(estadoRecorrido(data)))return toast("Auditoría cerrada; consulta Reportes.");
     const p=data.payload||{};
     const registro={recorridos:p.recorridos||[],id:data.id,created_at:data.created_at,version:data.updated_at,estado:data.estado,auditor:data.auditor,folio_auditoria:data.folio_auditoria,resultado:data.resultado,datos:data.datos||{},unidad:p.unidad||{},embarque:p.embarque||{},reqMaestro:p.reqMaestro||null,aditamentos:p.aditamentos||{},hallazgos:p.hallazgos||[],fotos:p.fotos||{unidad:[],embarque:[]},observaciones:p.observaciones||""};
-    if(!prioridadRows.length)await cargarProgramacionCompartida();
-
+    if(!prioridadRows.length){
+      try{await cargarProgramacionCompartida();}catch(err){if(!isAdmin())throw err;toast("Programación no disponible. Revisa la unidad antes de cerrar.");}
+    }
     await verificarVersion(registro);
     const local=await operacionLocal("leer",id).catch(()=>null);
     if(local){
@@ -8319,7 +8327,7 @@ async function abrirAuditoria(id){
     }
     renderAudit();irVista("auditoria");
     $("estadoGuardado").textContent=recorridoEditable()?"Sincronizado · recorrido actual":"Solo lectura · recorrido anterior";
-    if(recorridoEditable()){consultarRequisitos();scheduleSave();}
+    if(recorridoEditable()&&!isAdmin()){consultarRequisitos();scheduleSave();}
   }catch(e){toast("No se pudo abrir: "+e.message);}
 }
 
@@ -8433,7 +8441,7 @@ async function cerrarPorRechazo(){
     const siguiente=structuredClone(anterior),d=siguiente.datos;
     d.motivo_cierre="Rechazo definitivo sin reemplazo: "+(d.motivo_rechazo||"");d.flujo_recorrido="CERRADO";d.cierre_embarque="MANUAL";
     d.historial_turnos=[...(d.historial_turnos||[]),{accion:"Cierre por rechazo",nombre:userName(),fecha:new Date().toISOString()}];
-    const {data:folio,error}=await sb.rpc("emb_cerrar_recorrido",{p_version:anterior.version,p_estado:"CIERRE MANUAL",p_id:String(anterior.id),p_resultado:"RECHAZADO",p_auditor:intervencionAdmin(anterior)?responsableRecorrido(anterior):userName(),p_datos:d,p_payload:payload(siguiente),p_observaciones:siguiente.observaciones||""});
+    const {data:folio,error}=await sb.rpc(isAdmin()?"smo_emb_cerrar_v12":"emb_cerrar_recorrido",{p_version:anterior.version,p_estado:"CIERRE MANUAL",p_id:String(anterior.id),p_resultado:"RECHAZADO",p_auditor:intervencionAdmin(anterior)?responsableRecorrido(anterior):userName(),p_datos:d,p_payload:payload(siguiente),p_observaciones:siguiente.observaciones||""});
     if(error)throw error;
     if(!/^AU-2627-\\d{4,}$/.test(String(folio||"")))throw new Error("Folio no confirmado. Consulta el registro antes de reintentar.");
     clearTimeout(saveTimer);await eliminarBorradorLocal(anterior.id).catch(()=>{});audit=null;toast("Embarque cerrado por rechazo · "+folio);irVista(PortalAuth.canViewReports()?"reportes":"continuar");
@@ -8446,7 +8454,8 @@ async function finalizarAuditoria(cerrarEmbarque=false){
 }
 async function finalizarAuditoriaInterna(cerrarEmbarque=false){
   if(!recorridoEditable())return;
-  if(cerrarEmbarque&&intervencionAdmin(audit)){await qaForzarCierreV10(true);return;}
+  if(isAdmin()&&["CERRADO POR ADMINISTRADOR","FINALIZADA","CERRADO EN SISTEMA","CANCELADA"].includes(estadoRecorrido(audit)))return toast("Usa Administrar auditorías para reabrir antes de finalizar.");
+  if(isAdmin()&&["ESPERA DE REEMPLAZO","PENDIENTE DE RECORRIDO"].includes(estadoRecorrido(audit)))return toast("Inicia el siguiente recorrido o utiliza el cierre administrativo sin liberación.");
   try{
     let motivo="", dictamen=null;
     if(cerrarEmbarque){
@@ -8491,7 +8500,7 @@ async function finalizarAuditoriaInterna(cerrarEmbarque=false){
     const resultado=dictamen==="SIN DICTAMEN DE LIBERACIÓN"?null:dictamen;
     d.dictamen_cierre=dictamen;d.dictamen_por=userName();d.dictamen_fecha=d.fin_recorrido;d.incumplimientos_cierre=motivosCriticos(siguiente);
     d.historial_turnos.push({accion:"Dictamen final · "+dictamen,nombre:userName(),fecha:d.fin_recorrido,motivo});
-    const {data:folio,error}=await sb.rpc("emb_cerrar_recorrido",{p_version:anterior.version,p_estado:"CIERRE MANUAL",p_id:String(anterior.id),p_resultado:resultado,p_auditor:intervencionAdmin(anterior)?responsableRecorrido(anterior):userName(),p_datos:d,p_payload:payload(siguiente),p_observaciones:siguiente.observaciones||""});
+    const {data:folio,error}=await sb.rpc(isAdmin()?"smo_emb_cerrar_v12":"emb_cerrar_recorrido",{p_version:anterior.version,p_estado:"CIERRE MANUAL",p_id:String(anterior.id),p_resultado:resultado,p_auditor:intervencionAdmin(anterior)?responsableRecorrido(anterior):userName(),p_datos:d,p_payload:payload(siguiente),p_observaciones:siguiente.observaciones||""});
     if(error)throw error;
     if(!/^AU-2627-\\d{4,}$/.test(String(folio||"")))throw new Error("Supabase no devolvió un folio válido. Consulta el registro antes de reintentar.");
     clearTimeout(saveTimer);
@@ -8687,14 +8696,16 @@ async function asegurarAdminEmbarques(){
   const {data,error}=await PortalAuth.primaryClient().auth.getSession();
   const sesion=data?.session;
   if(error||!sesion?.access_token||!isAdmin())throw new Error("Tu sesión del portal expiró. Inicia sesión de nuevo en el portal. El avance local se conserva.");
-  return sesion.access_token;
+  return true;
 }
 async function adminRPC(nombre,parametros){
-  const token=await asegurarAdminEmbarques();
+  await asegurarAdminEmbarques();
   if(!isAdmin())throw new Error("Acceso administrativo requerido.");
 
 
-  return sb.rpc(nombre,{...parametros,p_portal_token:token});
+  const destino={qa_emb_admin_guardar_v10:'smo_emb_guardar_v12',qa_emb_admin_transicion_v10:'smo_emb_transicion_v12',qa_emb_admin_intervenir_v10:'smo_emb_intervenir_v12',qa_emb_admin_editar_recorrido_v10:'smo_emb_editar_recorrido_v12'}[nombre];
+  if(!destino)throw Error("Acción administrativa inválida");
+  return PortalAuth.primaryClient().rpc(destino,parametros);
 }
 async function qaAdminPanel(){
  if(!isAdmin())return;
@@ -8704,7 +8715,7 @@ async function qaAdminPanel(){
  document.body.append(m);m.showModal();m.onclose=()=>m.remove();m.querySelector('#qaAdmSalir').onclick=()=>m.close();
  const lista=m.querySelector('#qaAdmLista'),editor=m.querySelector('#qaAdmEditor');
  m.querySelector('#qaAdmBuscar').onclick=async()=>{editor.replaceChildren();lista.textContent='Consultando…';const ue=m.querySelector('#qaAdmUE').value.trim();if(!ue){lista.textContent='Escribe la unidad de envío';return;}const {data,error}=await sb.from(TABLE).select('*').eq('datos->>unidad',ue).order('updated_at',{ascending:false});lista.replaceChildren();if(error){lista.textContent=error.message;return;}for(const r of data||[]){const b=document.createElement('button');b.className='btn btn-secondary';b.textContent=(r.auditor||'')+' · '+estadoRecorrido(r)+' · '+new Date(r.updated_at).toLocaleString();b.onclick=()=>editar(r);lista.append(b);const e=document.createElement("button");e.className="btn btn-secondary";e.textContent="Editar recorridos";e.onclick=()=>qaEditarRecorridos(r,editor);lista.append(e);const f=document.createElement("button");f.className="btn btn-primary";f.textContent="Abrir / editar formulario";f.onclick=()=>{m.close();abrirAuditoria(r.id);};lista.append(f);}if(!data?.length)lista.textContent='Sin registros';};
- function editar(r){editor.innerHTML='<hr><h3>Intervención administrativa</h3><div class="field"><label>Acción</label><select id="qaAdmAcc"><option value="editar">Editar datos</option><option value="cerrar">Forzar cierre sin liberación</option><option value="reabrir">Reabrir / reasignar</option></select></div><div class="field"><label>Analista responsable</label><input id="qaAdmAuditor"></div><div class="field"><label>Caja / eco</label><input id="qaAdmEco"></div><div class="field"><label>Cortina</label><input id="qaAdmCortina"></div><div class="field"><label>Motivo obligatorio</label><textarea id="qaAdmMotivo"></textarea></div><button class="btn btn-primary" id="qaAdmGuardar">Confirmar intervención</button><p id="qaAdmEstado"></p>';const get=id=>editor.querySelector('#'+id);get('qaAdmAuditor').value=r.datos?.auditor_responsable||r.auditor||'';get('qaAdmEco').value=r.datos?.eco||'';get('qaAdmCortina').value=r.datos?.cortina||'';get('qaAdmGuardar').onclick=async()=>{const motivo=get('qaAdmMotivo').value.trim(),accion=get('qaAdmAcc').value;if(!motivo)return toast('Indica el motivo');if(!confirm('¿Confirmar intervención administrativa?'))return;const btn=get('qaAdmGuardar');btn.disabled=true;try{const {error}=await adminRPC('qa_emb_admin_intervenir_v10',{p_id:String(r.id),p_version:r.updated_at,p_accion:accion,p_motivo:motivo,p_responsable:get('qaAdmAuditor').value.trim(),p_eco:get('qaAdmEco').value.trim(),p_cortina:get('qaAdmCortina').value.trim()});if(error)throw error;editor.textContent='Intervención registrada.';await cargarReportes();}catch(e){get('qaAdmEstado').textContent=e.message;btn.disabled=false;}};}
+ function editar(r){editor.innerHTML='<hr><h3>Intervención administrativa</h3><div class="field"><label>Acción</label><select id="qaAdmAcc"><option value="editar">Editar datos</option><option value="cerrar">Forzar cierre sin liberación</option><option value="reabrir">Reabrir / reasignar</option><option value="cancelar">Cancelar auditoría</option></select></div><div class="field"><label>Analista responsable</label><input id="qaAdmAuditor"></div><div class="field"><label>Caja / eco</label><input id="qaAdmEco"></div><div class="field"><label>Cortina</label><input id="qaAdmCortina"></div><div class="field"><label>Motivo obligatorio</label><textarea id="qaAdmMotivo"></textarea></div><button class="btn btn-primary" id="qaAdmGuardar">Confirmar intervención</button><p id="qaAdmEstado"></p>';const get=id=>editor.querySelector('#'+id);get('qaAdmAuditor').value=r.datos?.auditor_responsable||r.auditor||'';get('qaAdmEco').value=r.datos?.eco||'';get('qaAdmCortina').value=r.datos?.cortina||'';get('qaAdmGuardar').onclick=async()=>{const motivo=get('qaAdmMotivo').value.trim(),accion=get('qaAdmAcc').value;if(!motivo)return toast('Indica el motivo');if(accion==='cancelar'&&prompt('Para cancelar esta auditoría escribe CANCELAR')!=='CANCELAR')return;if(!confirm('¿Confirmar intervención administrativa?'))return;const btn=get('qaAdmGuardar');btn.disabled=true;try{const {error}=await adminRPC('qa_emb_admin_intervenir_v10',{p_id:String(r.id),p_version:r.updated_at,p_accion:accion,p_motivo:motivo,p_responsable:get('qaAdmAuditor').value.trim(),p_eco:get('qaAdmEco').value.trim(),p_cortina:get('qaAdmCortina').value.trim()});if(error)throw error;editor.textContent='Intervención registrada.';await cargarReportes();}catch(e){get('qaAdmEstado').textContent=e.message;btn.disabled=false;}};}
 }
 
 function qaEditarRecorridos(r,editor){
@@ -9904,6 +9915,7 @@ function qaDialog({
 }
 <\/script>
 \x3cscript>aplicarPermisosEmbarques();<\/script>
+\x3cscript src="smo-admin-v12.js?v=20261223-admin12"><\/script>
 </body>
 </html>
 

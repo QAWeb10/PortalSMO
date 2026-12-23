@@ -6,7 +6,7 @@
 <title>PortalSMO</title>
 <link rel="preconnect" href="https://wpitemofrqzjcsetmmim.supabase.co">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<script src="portal-auth-smo-gestion-original-20261222.js"></script>
+<script src="portal-auth-smo-gestion-original-20261222.js?v=20261223-admin12"></script>
 </head>
 <body>
 <style>
@@ -3382,7 +3382,12 @@ INGRESAR
       </div>
     </section>
 
-    <div class="home-management-row" id="homeManagementRow" style="display:none">
+    <div id="smoHerramientas" style="display:none;margin:12px 0">
+<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+<button type="button" class="btn btn-secondary" data-smo-panel="alertas">Administrar registros</button>
+<button type="button" class="btn btn-secondary" data-smo-panel="verificar">Comprobar accesos del admin</button>
+</div></div>
+<div class="home-management-row" id="homeManagementRow"  style="display:none">
     <section class="home-management-block" id="homeRespaldoSection" style="display:none">
       <div class="home-section-head"><div><div class="home-section-kicker">ADMINISTRACIÓN · MANTENIMIENTO</div><h2>Respaldo y almacenamiento</h2></div></div>
       <div class="home-admin-card-grid">
@@ -3843,6 +3848,7 @@ localStorage.setItem(
 JSON.stringify(sesionActiva)
 );
 
+if(PortalAuth.isAdmin())localStorage.setItem('smo-admin-turno',turno);
 mostrarHome(usuario);
 
 if(remoto && !PortalAuth.analyticsReady()){
@@ -3992,6 +3998,7 @@ const planning = PortalAuth.canAccess('horarios.html') || PortalAuth.canAccess('
 visibility(document.getElementById('homePlanningSection'),planning);
 visibility(document.getElementById('homeManagementRow'),admin || planning);
 visibility(document.getElementById('btnPortalUsers'),admin);
+visibility(document.getElementById('smoHerramientas'),admin);
 visibility(document.getElementById('tituloDashboards')?.closest('.home-section'),dashboards);
 visibility(document.getElementById('tituloConcentrados')?.closest('.home-section'),admin);
 visibility(document.getElementById('tituloDashboards'),dashboards);
@@ -4042,37 +4049,9 @@ async function descargarExcelAlertas(){
  if(!PortalAuth.isAdmin()) return;
 
 
- let todos = [];
- let desde = 0;
- let hasta = 999;
-
- while(true){
-
-   const {
-      data, error }
-    =
-   await supabaseClient
-   .from("Reportes")
-   .select("*")
-   .range(desde,hasta);
-
-   if(error){
-      console.error(error);
-      return;
-   }
-
-   todos = todos.concat(data);
-
-   if(data.length < 1000){
-      break;
-   }
-
-   desde += 1000;
-   hasta += 1000;
- }
-
- console.log("Total:",todos.length);
-
+ let todos;
+ try{todos=await PortalAuth.adminPages('Reportes','consecutivo');}
+ catch(e){Swal.fire('No se completó la descarga',e.message,'error');return;}
 if(todos.length === 0){
    Swal.fire({
   icon: 'info',
@@ -4109,12 +4088,8 @@ async function descargarExcelAuditorias(){
  if(!PortalAuth.isAdmin()) return;
 
 
- const {
-    data,error }
-  =
- await supabaseClient
- .from("Auditoria_Recibo")
- .select("*");
+ let data,error;
+ try{data=await PortalAuth.adminPages('Auditoria_Recibo','consecutivo');}catch(e){error=e;}
 
  if(error){
   Swal.fire({
@@ -4145,12 +4120,8 @@ async function descargarExcelIncidencias(){
  if(!PortalAuth.isAdmin()) return;
 
 
- const {
-    data,error }
-  =
- await supabaseClient
- .from("incidencias_recibo")
- .select("*");
+ let data,error;
+ try{data=await PortalAuth.adminPages('incidencias_recibo','consecutivo');}catch(e){error=e;}
 
  if(error){
    Swal.fire({
@@ -4184,31 +4155,19 @@ async function descargarExcelIncidencias(){
 async function descargarExcelEmbarques(){
  if(!PortalAuth.isAdmin()) return;
 
- const info=personal[localStorage.getItem("usuarioPortal")];
- if(!info?.admin) return;
+ const alcance=await Swal.fire({title:'Concentrado de embarques',text:'Selecciona los estados que incluirá el archivo.',showDenyButton:true,showCancelButton:true,confirmButtonText:'Finalizadas',denyButtonText:'Todos los estados',cancelButtonText:'Cancelar'});
+ if(!alcance.isConfirmed&&!alcance.isDenied)return;
  const boton=document.getElementById("btnExcelEmbarques");
  if(boton.disabled)return;
  boton.disabled=true;
  try{
-  const registros=[];
-  for(let desde=0;
-    ;
-    desde+=1000){
-   const {
-        data,error}
-      =await supabaseClient.from("auditorias_embarques").select("*").eq("estado","FINALIZADA").order("id",{
-        ascending:true}
-      ).range(desde,desde+999);
-   if(error)throw error;
-   registros.push(...data);
-   if(data.length<1000)break;
-  }
+  const registros=await PortalAuth.adminPages('auditorias_embarques','id',q=>alcance.isDenied?q:q.eq('estado','FINALIZADA'));
   if(!registros.length){
-      Swal.fire("Sin registros","No hay auditorías de embarques finalizadas.","info");
+      Swal.fire("Sin registros","No hay auditorías para esa selección.","info");
       return;
       }
   const rows=registros.map(r=>({
-      FECHA:r.fecha_cierre,UNIDAD:r.datos?.unidad,CLIENTE:r.datos?.cliente,OMP:r.datos?.omp,AUDITOR:r.auditor,LINEA:r.datos?.linea,RESULTADO:r.resultado,HALLAZGOS:(r.payload?.hallazgos||[]).length}
+      ESTADO:r.estado,FECHA:r.fecha_cierre||r.created_at,UNIDAD:r.datos?.unidad,CLIENTE:r.datos?.cliente,OMP:r.datos?.omp,AUDITOR:r.auditor,LINEA:r.datos?.linea,RESULTADO:r.resultado,HALLAZGOS:(r.payload?.hallazgos||[]).length}
     ));
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),"Auditorías Embarques");
@@ -6684,6 +6643,7 @@ html.smo-session-pending body:has(#loginBox:not(.hidden))::before,html.smo-sessi
 @media(max-width:800px){#homeBox #homeManagementRow #homeRespaldoSection .home-admin-card-grid,#homeBox #homeManagementRow #homePlanningSection .home-admin-card-grid {grid-template-columns:repeat(2,minmax(0,1fr))!important;}}
 @media(max-width:560px){#homeBox #homeManagementRow #homeRespaldoSection .home-admin-card-grid,#homeBox #homeManagementRow #homePlanningSection .home-admin-card-grid {grid-template-columns:minmax(0,1fr)!important;grid-auto-rows:88px!important;}#homeBox #homeManagementRow #homeRespaldoSection .home-card,#homeBox #homeManagementRow #homePlanningSection .home-card {height:88px!important;min-height:88px!important;}}
 </style>
+\x3cscript src="smo-admin-v12.js?v=20261223-admin12"><\/script>
 </body>
 </html>
 `);

@@ -8,14 +8,14 @@ let viewer=null, verified=false, client=null, loading=null;
 let analytics=null, analyticsReady=false, primaryUser=null, analyticsIssue='';
 const ls=localStorage;
 function clearPortal(){
-    for(const k of ['usuarioPortal','adminPortal','permisoDashboards','sesionActiva','tipoUsuario'])ls.removeItem(k);
+    for(const k of ['usuarioPortal','adminPortal','permisoDashboards','sesionActiva','tipoUsuario','smo-admin-turno'])ls.removeItem(k);
     verified=false; viewer=null; primaryUser=null; analyticsReady=false;
     }
 function candidate(){
     return ls.getItem('usuarioPortal')===NAME && ls.getItem('tipoUsuario')!=='INVITADO';
     }
 function isAdmin(){
-    return verified && candidate();
+    return verified && valid(primaryUser) && candidate() && !!ls.getItem(KEY);
     }
 async function getClient(){
     if(client)return client;
@@ -61,11 +61,12 @@ async function connectAnalytics(p,password){
  try{
    const a=await getAnalyticsClient();
    const r=password===undefined?await a.auth.getUser():await a.auth.signInWithPassword({email:p.email,password});
-   if(r.error)throw Error(r.error.message||'Dashboards no autorizó la cuenta');
+   if(r.error)throw r.error;
    if(!analyticsValid(r.data?.user,p))throw Error('No coincide la cuenta o el rol de Dashboards');
    analyticsReady=true;
  }catch(e){
    analyticsReady=false;analyticsIssue=e.message||'No se pudo validar Dashboards';
+   if(password===undefined && (!e.status || e.status>=500 || e.status===429))return false;
    try{if(analytics)await analytics.auth.signOut({scope:'local'});}catch{}
    ls.removeItem(ANALYTICS_KEY);
  }
@@ -76,6 +77,7 @@ let operationalAnon=null;
 function resolveOperationalClient(){
  const r=role();
  if(r==='ADMIN'&&primaryUser&&client)return client;
+ if(candidate()||verified)throw Error('Vuelve a iniciar sesión para continuar como administrador.');
  if(!operationalAnon){
    operationalAnon=window.supabase.createClient(PRIMARY_URL,PRIMARY_KEY,{auth:{storageKey:'portalsmo-anon-operaciones-20261222',persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
  }
@@ -109,8 +111,28 @@ function restoreViewer(u){
   if(session?.datos){Object.assign(session.datos,{nombre:viewerName(u),area:viewerArea(u),cuadrilla:'VISUALIZADOR'});ls.setItem('sesionActiva',JSON.stringify(session));}
  }catch{}
 }
+// Sólo se llama tras validar al usuario real de Operación con Auth.
+function restoreAdmin(user){
+ if(!valid(user))throw Error('Cuenta de administración incorrecta');
+ let prev;
+ try{prev=JSON.parse(ls.getItem('sesionActiva')||'null')}catch{}
+ const mine=prev?.datos?.nombre===NAME && prev.datos.cuadrilla==='ADMIN';
+ const choice=mine?prev.datos.turno:null;
+ const shifts=['1','2','3','1RO','2DO','3RO','MIXTO'];
+ const turno=[choice,ls.getItem('smo-admin-turno')].find(t=>shifts.includes(t))||'MIXTO';
+ if(turno)ls.setItem('smo-admin-turno',turno);
+ const date=new Date();
+ const fecha=String(date.getDate()).padStart(2,'0')+' '+['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'][date.getMonth()]+' '+String(date.getFullYear()).slice(-2);
+ const session={datos:{nombre:NAME,cuadrilla:'ADMIN',area:'CALIDAD',turno,fecha:mine&&prev.datos.fecha||fecha},inicio:mine&&Number(prev.inicio)||Date.now()};
+ ls.setItem('usuarioPortal',NAME);
+ ls.setItem('sesionActiva',JSON.stringify(session));
+ ls.setItem('adminPortal','true');ls.setItem('permisoDashboards','true');
+ primaryUser=user;verified=true;
+}
 async function check(){
- const backupPage=location.pathname.split('/').pop().toLowerCase()==='respaldo-almacenamiento.html';
+ const page=decodeURIComponent(location.pathname.split('/').pop()).toLowerCase()||'index.html';
+ const backupPage=page==='respaldo-almacenamiento.html';
+ const secondary=['index.html','horarios.html','cierre-turno.html','dashboard_quejas.html','dashboard-quejas recibo.html','dds-qa-smo.html'].includes(page);
  resetState();
  const hadPrimary=!!ls.getItem(KEY),hadAnalytics=!!ls.getItem(ANALYTICS_KEY);
  if(ls.getItem('tipoUsuario')==='INVITADO')return false;
@@ -119,16 +141,16 @@ async function check(){
   try{
    const c=await getClient();const {data,error}=await c.auth.getUser();
    if(!error&&valid(data?.user)){
-    primaryUser=data.user;verified=true;ls.setItem('usuarioPortal',NAME);
-    ls.setItem('adminPortal','true');ls.setItem('permisoDashboards','true');
-    if(backupPage)return true;
+    restoreAdmin(data.user);
+    if(!secondary)return true;
     if(hadAnalytics)await connectAnalytics(primaryUser);
-    else analyticsIssue='Inicia sesión nuevamente para conectar Dashboards';
+    else analyticsIssue='Vuelve a ingresar desde Inicio para conectar Dashboards';
     return true;
    }
-   if(backupPage&&error&&(!error.status||error.status>=500||error.status===429))throw error;
-  }catch(e){if(backupPage)throw e;}
+   if(error&&(!error.status||error.status>=500||error.status===429))throw error;
+  }catch(e){resetState();throw e;}
   ls.removeItem(KEY);
+  if(candidate()){clearPortal();return false;}
  }
  if(backupPage)return false;
  // Los visualizadores se registran y se autentican únicamente en Dashboards.
@@ -327,7 +349,27 @@ function canAccess(path){
  if(path === 'https://itzelperezxochitemo-cell.github.io/MasterPlan/') return ['ADMIN','VISUALIZADOR'].includes(role());
     return (access[decodeURIComponent(path).split('/').pop().toLowerCase()]||[]).includes(role());
     }
+async function adminPages(table,sort,filter){
+ if(!isAdmin())throw Error('Acceso administrativo requerido.');
+ const rows=[];
+ for(let start=0;;){
+   if(!isAdmin())throw Error('La sesión cambió durante la descarga.');
+   let q=client.from(table).select('*').order(sort,{ascending:true});
+   if(filter)q=filter(q);
+   const {data,error}=await q.range(start,start+499);
+   if(error||!Array.isArray(data))throw error||Error('El servidor no confirmó los datos.');
+   if(!data.length)break;
+   rows.push(...data);start+=data.length;
+ }
+ return rows;
+}
 window.PortalAuth=Object.freeze({
+    adminPages,
+    reconnectAnalytics:async password=>{
+      if(!isAdmin())throw Error('Acceso administrativo requerido.');
+      if(!await connectAnalytics(primaryUser,password))throw Error(analyticsIssue);
+      return true;
+    },
     isAdmin,login,logout,check,watch,role,canAccess,profile,manageUsers,storageAdmin,
     canViewReports:()=>["ADMIN","CALIDAD","VISUALIZADOR"].includes(role()),
     operationalClient:()=>operationalData,
@@ -349,6 +391,15 @@ window.PortalAuthRender=async html=>{
         check(),
         new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Tiempo de espera de sesión')),15000);})
       ]);
+      if(isAdmin()&&!analyticsReady&&['dashboard_quejas.html','dashboard-quejas recibo.html','dds-qa-smo.html'].includes(decodeURIComponent(location.pathname.split('/').pop()).toLowerCase())){
+        const box=document.querySelector('.portal-loading');
+        if(box){
+          box.querySelector('span').textContent='Tu cuenta de Operación sigue activa. No se pudo conectar Dashboards. '+analyticsIssue;
+          const retry=box.querySelector('button');retry.hidden=false;retry.textContent='Reintentar';
+          const back=document.createElement('a');back.href='index.html';back.textContent='Volver al inicio para conectar Dashboards'; box.append(back);
+        }
+        return;
+      }
       if(!canAccess(location.pathname.split('/').pop()||'index.html')){
         location.replace('index.html');
         return;
