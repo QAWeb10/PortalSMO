@@ -6,7 +6,7 @@
 <title>PortalSMO</title>
 <link rel="preconnect" href="https://wpitemofrqzjcsetmmim.supabase.co">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<script src="portal-auth-smo-gestion-original-20261222.js?v=20261223-admin13"></script>
+<script src="portal-auth.js?k=calidad"></script>
 </head>
 <body>
 <style>
@@ -44,7 +44,7 @@ html.portal-no-admin [onclick="exportarExcel()"]{display:none!important;}
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>QA · Incidencias en Recibo · Estilo unificado V56</title>
+<title>QA · Incidencias en Recibo</title>
 
 \x3cscript src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"><\/script>
 \x3cscript src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"><\/script>
@@ -7049,7 +7049,7 @@ body:has(.qa-creditos-unificados) footer:not(.qa-creditos-unificados){
 }
 
 </style>
-\x3cscript>if(PortalAuth.role()==="VISUALIZADOR"){const o=document.getElementById("incidenciasInicioOverlay"),r=document.getElementById("panelRegistros");if(o&&r){const sync=()=>{if(!r.classList.contains("show")&&o.classList.contains("hidden")){o.classList.remove("hidden");o.setAttribute("aria-hidden","false");}};const observer=new MutationObserver(sync);observer.observe(o,{attributes:true,attributeFilter:["class"]});observer.observe(r,{attributes:true,attributeFilter:["class"]});sync();}}<\/script>\x3cscript src="smo-admin-v12.js?v=20261223-admin13"><\/script>
+\x3cscript>if(PortalAuth.role()==="VISUALIZADOR"){const o=document.getElementById("incidenciasInicioOverlay"),r=document.getElementById("panelRegistros");if(o&&r){const sync=()=>{if(!r.classList.contains("show")&&o.classList.contains("hidden")){o.classList.remove("hidden");o.setAttribute("aria-hidden","false");}};const observer=new MutationObserver(sync);observer.observe(o,{attributes:true,attributeFilter:["class"]});observer.observe(r,{attributes:true,attributeFilter:["class"]});sync();}}<\/script>\x3cscript src="smo-admin.js"><\/script>
 </body>
 </html>
 `);

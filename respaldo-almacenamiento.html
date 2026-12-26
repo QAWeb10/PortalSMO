@@ -6,7 +6,7 @@
 <title>PortalSMO</title>
 <link rel="preconnect" href="https://wpitemofrqzjcsetmmim.supabase.co">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<script src="portal-auth-smo-gestion-original-20261222.js?v=20261223-admin13"></script>
+<script src="portal-auth.js?k=calidad"></script>
 </head>
 <body>
 <style>
@@ -1791,7 +1791,7 @@ async function generarPDF(reg=audit){
     bloque("DATOS DE AUDITORÍA");
     fila([["UE / NÚMERO DE EMBARQUE",ue],...(datos.unidad&&String(datos.unidad).trim()!==String(ue).trim()?[["Unidad",datos.unidad]]:[]),["OMP",datos.omp],["Fecha",new Date(fecha).toLocaleDateString("es-MX")]]);
     fila([["Auditor",auditor],["Cliente",datos.cliente],["Carrier ID",datos.carrier_id],["Línea",datos.linea]]);
-    fila([["Teórica",datos.teorica],["Resultado",reg.resultado||$("resultadoEstimado")?.textContent||"PENDIENTE"]]);
+    fila([["Teórica",datos.teorica],["Resultado",(datos.estado_unidad==="RECHAZADA"?"UNIDAD RECHAZADA":reg.resultado||(datos.cierre_embarque==="MANUAL"&&!/^LIBERADO/.test(datos.resumen_cierre||"")&&datos.resumen_cierre)||(datos.cierre_embarque?"SIN DICTAMEN DE LIBERACIÓN":"PENDIENTE"))]]);
     const extras=Object.entries(datos).filter(([k,v])=>!['ue','UE','numero_embarque','embarque','unidad','omp','cliente','carrier_id','linea','teorica','columna_j','estado_consulta_requisitos','certificado_fumigacion','vigencia_fumigacion'].includes(k)&&v!==null&&v!==undefined&&String(v).trim());
     if(extras.length){
       bloque("INFORMACIÓN COMPLEMENTARIA");
@@ -1845,7 +1845,7 @@ async function generarPDF(reg=audit){
     bloque("OBSERVACIONES FINALES");
     parrafo("Observaciones",reg.observaciones||"Sin observaciones");
     bloque("DICTAMEN FINAL");
-    fila([["Resultado de auditoría",reg.resultado||$("resultadoEstimado")?.textContent||"PENDIENTE"]]);
+    fila([["Resultado de auditoría",(datos.estado_unidad==="RECHAZADA"?"UNIDAD RECHAZADA":reg.resultado||(datos.cierre_embarque==="MANUAL"&&!/^LIBERADO/.test(datos.resumen_cierre||"")&&datos.resumen_cierre)||(datos.cierre_embarque?"SIN DICTAMEN DE LIBERACIÓN":"PENDIENTE"))]]);
     for(const tipo of ["unidad","embarque"]){
       const fotos=reg.fotos?.[tipo]||[];
       if(fotos.length){

@@ -6,7 +6,7 @@
 <title>PortalSMO</title>
 <link rel="preconnect" href="https://wpitemofrqzjcsetmmim.supabase.co">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<script src="portal-auth-smo-gestion-original-20261222.js?v=20261223-admin13">
+<script src="portal-auth.js?k=calidad">
 </script>
 </head>
 <body>
@@ -6858,7 +6858,7 @@ body.qa-dialog-open{
       <button id="btnHallazgoAdmin" hidden type="button" class="btn btn-secondary btn-small hidden" onclick="agregarHallazgo()">＋ Hallazgo adicional</button>
       <div class="field"><label for="observacionesFinales">Observaciones finales</label><textarea id="observacionesFinales" rows="3" oninput="cambioCampo('observacionesFinales',this.value)"></textarea></div>
       <div class="field"><label>Resultado estimado</label><div id="resultadoEstimado" class="result-banner">Pendiente de cierre</div></div>
-      <div id="continuidadInfo" class="field"></div><div id="accionesRecorrido" class="qa-cierre-opciones"><div><button class="btn btn-primary" onclick="finalizarAuditoria()">Terminar mi recorrido</button><small>Guarda y bloquea mi revisión; otro analista puede iniciar la suya.</small></div><div><button class="btn btn-secondary" onclick="finalizarAuditoria(true)">Cerrar embarque definitivamente</button><small>Cierra la auditoría conservando las respuestas y alertas.</small></div></div>
+      <div id="continuidadInfo" class="field"></div><div id="accionesRecorrido" class="qa-cierre-opciones"><div id="finPropio"><button class="btn btn-primary" onclick="finalizarAuditoria()">Terminar mi recorrido</button><small>Guarda y bloquea mi revisión; otro analista puede iniciar la suya.</small></div><div id="finEmbarque"><button class="btn btn-secondary" onclick="finalizarAuditoria(true)">Cerrar embarque definitivamente</button><small>Cierra la auditoría conservando las respuestas y alertas.</small></div></div>
     </div>
   </section>
 </main>
@@ -7012,7 +7012,15 @@ function aplicarPermisosEmbarques(){
 const userName=()=>{try{const x=localStorage.getItem("usuarioPortal")||"";if(x)return x;const o=JSON.parse(localStorage.getItem("sesionActiva")||"{}");return o?.datos?.nombre||o?.nombre||"Usuario";}catch(e){return "Usuario";}};
 const uid=()=>crypto.randomUUID?crypto.randomUUID():("xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,c=>{let r=Math.random()*16|0;return(c==="x"?r:(r&3|8)).toString(16)}));
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-function toast(msg){$("toast").textContent=msg;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),2600);}
+function mensajeOperativo(e){
+ const msg=String(e?.message||e||"Vuelve a intentarlo.");
+ if(/smo_contexto_v12/i.test(msg))return "Falta aplicar el ajuste de cierres en Operación.";
+ if(/permission denied/i.test(msg))return "El servidor rechazó la operación. Revisa tu sesión.";
+ if(/failed to fetch|networkerror/i.test(msg))return "No hay conexión con el servidor.";
+ return msg.replace(/versión desactualizada/ig,"El registro cambió. Vuelve a consultarlo.").replace(/_v[0-9]+/gi,"");
+}
+let qaToastTimer;
+function toast(msg){clearTimeout(qaToastTimer);$("toast").textContent=mensajeOperativo(msg);$("toast").classList.add("show");qaToastTimer=setTimeout(()=>$("toast").classList.remove("show"),2600);}
 function mostrarMenuPrincipal(){const o=$("auditoriasInicioOverlay");if(o){o.classList.remove("hidden");o.setAttribute("aria-hidden","false");}}
 function ocultarMenuPrincipal(){const overlay=$("auditoriasInicioOverlay");if(overlay){overlay.classList.add("hidden");overlay.setAttribute("aria-hidden","true");}}
 function irVista(v){
@@ -7047,7 +7055,7 @@ async function cargarProgramacionCompartida(){
  qaConsultaProgramacion=(async()=>{
  const aviso=$("actualizacionListado");aviso.className="file-status loading";aviso.textContent="Consultando programación compartida…";
  try{
- const inactivos=await cerrarPorInactividad();
+ let inactivos=0,avisoCierre="";try{inactivos=await cerrarPorInactividad();}catch(e){avisoCierre=mensajeOperativo(e);}
  const consultar=async()=>{const {data,error}=await sb.from(PROGRAMACION_TABLE).select("tipo,nombre_archivo,ruta_storage,updated_at,updated_by").in("tipo",["patio","prioridades"]);if(error)throw error;return data||[];};
  const data=await consultar();
  for(const tipo of ["patio","prioridades"]){const meta=data.find(x=>x.tipo===tipo);setFileMeta(tipo,meta);if(!meta)throw Error("Falta Excel compartido: "+tipo);const {data:blob,error}=await sb.storage.from(PROGRAMACION_BUCKET).download(meta.ruta_storage);if(error)throw error;await procesarExcel(tipo,new File([blob],meta.nombre_archivo||tipo+".xlsx"),false);}
@@ -7060,8 +7068,8 @@ async function cargarProgramacionCompartida(){
  const vigentes=await consultar();if(data.some(x=>!vigentes.some(y=>y.tipo===x.tipo&&y.ruta_storage===x.ruta_storage&&y.updated_at===x.updated_at)))throw Error("La programación cambió durante la consulta. Actualiza nuevamente.");
  const ids=[...bajas];for(let i=0;i<ids.length;i+=100){const {data:n,error}=await sb.rpc("emb_cerrar_por_excel",{p_unidades:ids.slice(i,i+100),p_tipo:"patio"});if(error)throw error;cerrados+=Number(n)||0;}
  }
- await actualizarEstadosPuertas();aviso.className="file-status ok";aviso.textContent="Programación verificada · 2 de 2 archivos · Cerrados en sistema: "+(cerrados+inactivos)+" · Por inactividad: "+inactivos;return true;
- }catch(e){aviso.className="file-status error";aviso.textContent="No se completó la verificación de cierres: "+(e.message||e);console.warn(e);return false;}
+ await actualizarEstadosPuertas();if(avisoCierre){aviso.className="file-status error";aviso.textContent="Programación cargada. Verificación de inactividad pendiente. "+avisoCierre;return true;}aviso.className="file-status ok";aviso.textContent="Programación verificada · 2 de 2 archivos · Cerrados en sistema: "+(cerrados+inactivos)+" · Por inactividad: "+inactivos;return true;
+ }catch(e){aviso.className="file-status error";aviso.textContent="No se completó la verificación de cierres. "+mensajeOperativo(e);console.warn(e);return false;}
  })();try{return await qaConsultaProgramacion;}finally{qaConsultaProgramacion=null;}
 }
 async function guardarProgramacionCompartida(tipo,file){
@@ -7216,7 +7224,7 @@ function renderDatosOperativos(){
 async function actualizarEstadosPuertas(){try{const estados=new Map();for(let offset=0;;offset+=1000){const {data,error}=await sb.from(TABLE).select("id,estado,datos").in("estado",["BORRADOR","EN PROCESO","PENDIENTE DE CONTINUIDAD","FINALIZADA","CIERRE PARCIAL"]).order("updated_at",{ascending:false}).order("id").range(offset,offset+999);if(error)throw error;for(const row of data||[]){const k=normalizarClaveCruce(row.datos?.unidad).flex;if(k&&!estados.has(k))estados.set(k,estadoRecorrido(row));}if((data||[]).length<1000)break;}for(const x of unidades)x.estadoAudit=estados.get(normalizarClaveCruce(x.patio["CARRIER MOVE ID"]).flex)||"PENDIENTE";unidades=unidades.filter(x=>!x.patio["FUERA DE LISTADO"]);$("contadorPuertas").textContent=\`Unidades en puertas: \${unidades.length} · Auditorías en proceso: \${unidades.filter(x=>["BORRADOR","EN PROCESO","PENDIENTE DE CONTINUIDAD","PENDIENTE DE RECORRIDO","ESPERA DE REEMPLAZO"].includes(x.estadoAudit)).length}\`;filtrarUnidades();}catch(e){$("contadorPuertas").textContent="No se pudo consultar el estado de las auditorías.";}}
 function renderUnidades(rows){rows=[...rows].sort((a,b)=>{const get=x=>String(x.patio["YARD LOCATION"]||"");return get(a).localeCompare(get(b),"es",{numeric:true,sensitivity:"base"});});$("listaUnidades").innerHTML=rows.map((x)=>\`<button class="unit-row unit-row-grid" onclick="iniciarAuditoria(\${unidades.indexOf(x)})"><span><b>\${esc(x.patio["YARD LOCATION"]||"—")}</b></span><span><b>\${esc(x.patio["CARRIER MOVE ID"]||"—")}</b></span><span>\${esc(x.prioridad?.CLIENTE||"Pendiente de prioridades")}<br><b style="color:\${x.estadoAudit==='FINALIZADA'?'#167344':'#925400'}">\${esc(x.estadoAudit||"ESTADO POR CONSULTAR")}</b>\${x.patio["FUERA DE LISTADO"]?" · Fuera del último archivo Puertas":""} \${datosPrioridad(x.prioridad).data_logger==="SÍ"?" · REQUIERE DATA LOGGER":""} · Carga: \${esc(x.patio["PERCENT LOADED"]||"Sin dato")} · \${esc(datosPrioridad(x.prioridad).tipo_fisico)}</span></button>\`).join("")||'<div class="muted">No hay puertas DOOR para mostrar.</div>';}
 async function iniciarAuditoria(i){
- try{await cerrarPorInactividad();}catch(e){toast("No se pudo verificar inactividad: "+e.message);return;} 
+ try{await cerrarPorInactividad();}catch(e){toast("Verificación de inactividad pendiente. "+mensajeOperativo(e));} 
   const x=unidades[i];if(!x)return;
   if(["FINALIZADA","CERRADO EN SISTEMA","CERRADO POR ADMINISTRADOR"].includes(x.estadoAudit)){toast("Embarque cerrado. Consulta Reportes.");if(PortalAuth.canViewReports())irVista("reportes");return;}
   if(!await prepararCambioAuditoria())return;
@@ -7924,20 +7932,21 @@ function motivosCriticos(r,soloUnidad=false){
 }
 function bloqueoPorUnidad(r){return motivosCriticos(r,true).length>0;}
 function fotosHistoricas(fotos){
-  return (fotos||[]).filter(f=>f.url||f.data).map(f=>{
-    const src=String(f.url||f.data||"");
+  return (Array.isArray(fotos)?fotos:[]).filter(f=>f&&(f.url||f.data||typeof f==="string")).map(f=>{
+    const src=String(f.url||f.data||f);
     if(!/^https?:\\/\\//i.test(src)&&!/^data:image\\/(jpeg|png|webp);base64,/i.test(src))return "";
     return '<a href="'+esc(src)+'" target="_blank" rel="noopener noreferrer"><img loading="lazy" alt="Evidencia histórica" src="'+esc(src)+'"></a>';
   }).join("");
 }
-function detalleHistorico(r,i){
+function detalleHistorico(r,i,editar=true){
   const d=r.datos||{};
   const checks=(sec,datos)=>Object.entries(datos||{}).map(([n,v])=>'<p>'+esc(CHECK_PREGUNTAS[sec]?.[n]||n)+' · <b>'+esc(v?.respuesta||"Sin respuesta")+'</b>'+(v?.observaciones?" · "+esc(v.observaciones):"")+'</p>').join("");
   const fotos=Object.entries(r.fotos||{}).map(([k,fs])=>fs?.length?'<h4>'+esc(k)+'</h4><div class="qa-history-photos">'+fotosHistoricas(fs)+'</div>':'').join("");
   const hallazgos=(r.hallazgos||[]).map(h=>'<p><b>'+esc(h.clasificacion||"Hallazgo")+'</b> · '+esc(h.descripcion||"")+'</p><div class="qa-history-photos">'+fotosHistoricas(h.fotos)+'</div>').join("");
   const alertas=(d.resultados_alertas||[]).map(a=>'<p>'+esc(a.nombre)+' · '+esc(a.folio||a.estado||"Pendiente")+'</p>').join("");
   const aditamentos=Object.entries(r.aditamentos||{}).map(([k,v])=>'<p>'+esc(k)+': '+esc(typeof v==="object"?JSON.stringify(v):v)+'</p>').join("");
-  return '<details><summary>Recorrido '+(i+1)+' · Unidad '+intentoUnidad(r)+' / '+esc(d.eco||"Sin eco")+' · '+esc(r.auditor||d.auditor_responsable||"Sin analista")+' · '+esc(d.estado_unidad==="RECHAZADA"?"RECHAZADA":r.accion||"Guardado")+' · '+esc(d.porcentaje_carga||"Sin carga")+'</summary>'+
+  return '<details><summary>Recorrido '+(i+1)+' · Unidad '+intentoUnidad(r)+' / '+esc(d.eco||"Sin eco")+' · '+esc(r.auditor||d.auditor_responsable||"Sin analista")+' · '+esc(d.estado_unidad==="RECHAZADA"?"RECHAZADA":r.accion||"Guardado")+' · '+esc(d.porcentaje_carga??"Sin carga")+'</summary>'+
+    (editar&&isAdmin()?'<button class="btn btn-secondary btn-small" onclick="editarHistorico('+i+')">Editar recorrido</button>':'')+
     '<p><b>Solo lectura</b> · '+esc(r.fecha_cierre||d.fin_recorrido?new Date(r.fecha_cierre||d.fin_recorrido).toLocaleString("es-MX"):"Fecha no registrada")+'</p>'+
     '<p>Cortina: '+esc(d.cortina||"—")+' · Línea: '+esc(d.linea||"—")+'</p>'+
     (d.motivo_rechazo?'<p><b>Motivo de rechazo:</b> '+esc(d.motivo_rechazo)+'</p>':'')+
@@ -7948,6 +7957,29 @@ function detalleHistorico(r,i){
     (alertas?'<h4>Alertas de transporte</h4>'+alertas:'')+
     (hallazgos?'<h4>Hallazgos</h4>'+hallazgos:'')+fotos+
     '<h4>Observaciones</h4><p>'+esc(r.observaciones||"Sin observaciones")+'</p></details>';
+}
+function verRecorridos(indice){
+ if(!PortalAuth.canViewReports())return;
+ const r=reportRows[indice];if(!r)return;
+ const p=r.payload||{}, anteriores=p.recorridos||[];
+ const actual={...p,datos:r.datos||{},auditor:r.auditor,fecha_cierre:r.fecha_cierre,accion:etiquetaResultado(r)};
+ const m=document.createElement("dialog");m.className="qa-consulta";
+ m.innerHTML='<div class="qa-flujo-head"><b>UE '+esc(r.datos?.unidad||r.datos?.ue||"")+'</b><button class="btn btn-secondary btn-small" data-salir>Cerrar</button></div><div class="qa-historial">'+[...anteriores,actual].map((item,i)=>detalleHistorico(item,i,false)).join("")+'</div>';
+ m.querySelector("[data-salir]").onclick=()=>m.close();
+ if(isAdmin()){
+  const b=document.createElement("button");b.className="btn btn-primary btn-small";b.textContent="Editar recorridos";
+  b.onclick=()=>{m.close();qaAdminPanel(r.id,-1);};m.append(b);
+ }
+ m.onclose=()=>m.remove();document.body.append(m);m.showModal();
+}
+async function editarHistorico(indice){
+ if(!isAdmin()||!audit||cierreAlertasEnCurso||!audit.recorridos?.[indice])return;
+ const r=audit;
+ try{
+  await sincronizarActual();
+  if(audit!==r)return;
+  await qaAdminPanel(r.id,indice);
+ }catch(e){toast(mensajeOperativo(e));}
 }
 function renderContinuidad(){
   if(!audit)return;
@@ -7960,16 +7992,16 @@ function renderContinuidad(){
   const texto=intervencionAdmin(audit)?"Puedes editar y guardar sin iniciar otro recorrido. Usa el cierre administrativo para cerrar sin liberar.":espera?"La unidad rechazada y sus alertas están guardadas. Registra la nueva caja para volver a validarla."+(audit.datos.motivo_rechazo?" Motivo: "+audit.datos.motivo_rechazo:""):edit?(intervencionAdmin(audit)?"Puedes completar y cerrar este recorrido sin cambiar al analista responsable.":"Tus respuestas y evidencias pertenecen a este recorrido. Al terminarlo quedarán bloqueadas."):"El registro anterior está protegido. Inicia un recorrido propio para continuar.";
   const acciones=(intervencionAdmin(audit)?'<button class="btn btn-secondary btn-small" onclick="qaForzarCierreV10()">Cerrar como administrador</button>':"")+(["FINALIZADA","CERRADO EN SISTEMA","CANCELADA","CERRADO POR ADMINISTRADOR"].includes(estado)?"":edit&&!espera&&estado!=="PENDIENTE DE RECORRIDO"?(cambioEco?'<button class="btn btn-secondary btn-small" onclick="iniciarSiguienteRecorrido(true)">Registrar cambio de caja</button>':''):espera?'<button class="btn btn-primary btn-small" onclick="iniciarSiguienteRecorrido(true)">Registrar unidad de reemplazo</button><button class="btn btn-secondary btn-small" onclick="cerrarPorRechazo()">Finalizar por rechazo</button>':'<button class="btn btn-primary btn-small" onclick="iniciarSiguienteRecorrido(false)">Iniciar mi recorrido</button><button class="btn btn-secondary btn-small" onclick="iniciarSiguienteRecorrido(true)">Registrar otra caja</button>');
 
-  const expandidos=[...el.querySelectorAll(".qa-historial details")].map(x=>x.open);
+  const expandidos=el.dataset.registro===String(audit.id)?[...el.querySelectorAll(".qa-historial details")].map(x=>x.open):[];el.dataset.registro=audit.id;
   el.innerHTML='<div class="qa-flujo-head"><b>'+esc(etiqueta)+'</b><div class="qa-workflow-buttons">'+acciones+'</div></div>'+
     '<div class="qa-flujo-meta">Recorrido '+(anteriores.length+1)+' · Unidad física '+intentoUnidad(audit)+' · Eco '+esc(audit.datos.eco||"Sin registro")+' · '+esc(responsableRecorrido(audit)||userName())+'</div>'+
     '<div class="qa-flujo-note">'+esc(texto)+'</div>'+
     (cambioEco?'<div class="qa-flujo-note"><b>Puertas reporta otra caja: '+esc(patio["TRAILER NUMBER"])+'. Confirma cuál inspeccionas antes de seguir.</b></div>':'')+
-    (anteriores.length?'<div class="qa-historial"><b>Histórico · '+anteriores.length+' recorrido(s) guardados</b>'+anteriores.map(detalleHistorico).join("")+'</div>':'');
+    (anteriores.length?'<div class="qa-historial"><b>Histórico · '+anteriores.length+' recorrido(s) guardados</b>'+anteriores.map((r,i)=>detalleHistorico(r,i)).join("")+'</div>':'');
   [...el.querySelectorAll(".qa-historial details")].forEach((x,i)=>{if(expandidos[i])x.open=true;});
   $("unidadIntentoLabel").textContent="Unidad física "+intentoUnidad(audit)+" · Eco "+(audit.datos.eco||"Sin registro");
   $("continuidadInfo").textContent="Recorrido "+(anteriores.length+1)+" · "+(responsableRecorrido(audit)||userName())+" · Carga: "+(audit.datos.porcentaje_carga||"Sin dato");
-  $("accionesRecorrido").hidden=!edit;
+
   bloquearUnidadRecorrido();
 }
 function bloquearUnidadRecorrido(){
@@ -7985,7 +8017,12 @@ function bloquearUnidadRecorrido(){
   if($("btnGuardarRecorrido"))$("btnGuardarRecorrido").disabled=locked;
   if($("btnRechazarUnidad"))$("btnRechazarUnidad").disabled=locked;
   if($("btnAlertasUnidad"))$("btnAlertasUnidad").disabled=locked||!alertasPendientes().length;
-  if($("accionesRecorrido"))$("accionesRecorrido").hidden=locked;
+  const finalizable=puedeCerrar(audit);
+  const propio=!locked&&finalizable&&!["ESPERA DE REEMPLAZO","PENDIENTE DE RECORRIDO"].includes(estadoRecorrido(audit));
+  $("accionesRecorrido").hidden=!finalizable;
+  $("finPropio").hidden=!propio;
+  $("finEmbarque").querySelector("button").textContent=audit.datos.estado_unidad==="RECHAZADA"?"Finalizar por rechazo":"Cerrar embarque definitivamente";
+  $("accionesRecorrido").classList.toggle("solo-cierre",!propio);
 }
 
 
@@ -8059,7 +8096,7 @@ function formularioRecorrido({titulo,mensaje,campos=[],aceptar="Continuar",valid
 function construirSiguiente(r,reemplazo,datosCaja){
   const d=structuredClone(r.datos||{});
   const anteriorEco=d.eco;
-  for(const k of ["fin_recorrido","accion_recorrido","motivo_rechazo","cierre_embarque","fuente_cierre","motivo_cierre","cobertura","decisiones_alertas","condicion_inicial","carga_inicial"])delete d[k];
+  for(const k of ["fin_recorrido","accion_recorrido","resumen_cierre","carga_al_cierre","dictamen_cierre","dictamen_por","dictamen_fecha","incumplimientos_cierre","motivo_rechazo","cierre_embarque","fuente_cierre","motivo_cierre","cobertura","decisiones_alertas","condicion_inicial","carga_inicial"])delete d[k];
 
   const fotos={unidad:[],embarque:[]};
   if(reemplazo){
@@ -8195,8 +8232,8 @@ async function prepararCambioAuditoria(){
         await guardarBorradorLocal(audit);toast("Borrador conservado en este equipo. Puedes continuar después.");return true;
       }
     }
-    await guardarAhora();
-    if(!$("estadoGuardado").textContent.startsWith("Sincronizado")){
+    const confirmacion=await guardarAhora();
+    if(!confirmacion?.ok){
       if(intervencionAdmin()){await guardarBorradorLocal(audit);toast("Borrador conservado en este equipo. Puedes continuar después.");return true;}
       toast("El recorrido actual aún está pendiente de sincronizar; guarda antes de cambiar de auditoría.");return false;
     }
@@ -8209,7 +8246,7 @@ async function volverDeRecorrido(){
   irVista("continuar");
 }
 async function preservarBorradorConflicto(local){
-  if(!await qaDialog({title:"Borrador local de otro recorrido",message:"El registro en servidor ya cambió. Se conservará una copia recuperable del borrador en este dispositivo antes de abrir la versión sincronizada. No se sobrescribirá el trabajo anterior.",accept:"Conservar copia y abrir servidor"}))return false;
+  if(!await qaDialog({title:"Borrador local de otro recorrido",message:"El registro en servidor ya cambió. Se conservará una copia recuperable del borrador en este dispositivo antes de abrir los datos sincronizados. No se sobrescribirá el trabajo anterior.",accept:"Conservar copia y abrir servidor"}))return false;
   const copia={...local,id:"respaldo-"+uid(),id_original:local.id,respaldo_conflicto:true,fecha_respaldo:new Date().toISOString()};
   await operacionLocal("guardar",copia);
   await eliminarBorradorLocal(local.id);
@@ -8252,7 +8289,7 @@ async function subirFotos(reg=audit){const upload=async(p,path)=>{if(p.url&&(!p.
 function payload(reg=audit){return {recorridos:reg.recorridos||[],datos:reg.datos,unidad:reg.unidad,embarque:reg.embarque,reqMaestro:reg.reqMaestro||null,aditamentos:reg.aditamentos,hallazgos:reg.hallazgos,fotos:reg.fotos,observaciones:reg.observaciones};}
 let guardadoEnCurso=null, cambiosPendientes=false;
 async function guardarAhora(){
- if(!puedeAuditar()||!recorridoEditable())return;
+ if(!puedeAuditar()||!recorridoEditable())return {ok:false,error:"Recorrido de solo lectura."};
   clearTimeout(saveTimer);
   if(guardadoEnCurso){cambiosPendientes=true;return guardadoEnCurso;}
   const actual=audit;
@@ -8261,7 +8298,7 @@ async function guardarAhora(){
       cambiosPendientes=false;
       try{
         await guardarBorradorLocal(actual);
-        if(!navigator.onLine){$("estadoGuardado").textContent="Sin conexión · guardado en dispositivo";break;}
+        if(!navigator.onLine){$("estadoGuardado").textContent="Sin conexión · guardado en dispositivo";return {ok:false,error:"Sin conexión. El avance está guardado en este dispositivo."};}
 
         if(intervencionAdmin(actual)&&actual.version)await asegurarAdminEmbarques();
         $("estadoGuardado").textContent="Sincronizando…";
@@ -8274,19 +8311,26 @@ async function guardarAhora(){
           const {data:version,error}=await adminRPC("qa_emb_admin_guardar_v10",{p_id:String(actual.id),p_version:actual.version,p_payload:contenido});
           if(error||!version)throw error||new Error("No se confirmó el guardado administrativo");
           actual.version=version;
-          if(!cambiosPendientes){await eliminarBorradorLocal(actual.id);$("estadoGuardado").textContent="Sincronizado · "+new Date().toLocaleTimeString();}
+          if(!cambiosPendientes){await eliminarBorradorLocal(actual.id).catch(()=>{});$("estadoGuardado").textContent="Sincronizado · "+new Date().toLocaleTimeString();}
           continue;
         }
         const consulta=actual.version?sb.from(TABLE).update(row).eq("id",actual.id).eq("updated_at",actual.version):sb.from(TABLE).insert(row);
         const {data:confirmado,error}=await consulta.select("updated_at").maybeSingle();
-        if(error||!confirmado)throw error||new Error("Otro dispositivo modificó esta auditoría. Conserva el borrador local y revisa el registro remoto.");
+        if(error||!confirmado?.updated_at)throw error||new Error("Otro dispositivo modificó esta auditoría. Conserva el borrador local y revisa el registro remoto.");
         actual.version=confirmado.updated_at;
         actual.estado="EN PROCESO";
-        if(!cambiosPendientes){await eliminarBorradorLocal(actual.id);$("estadoGuardado").textContent="Sincronizado · "+new Date().toLocaleTimeString();}
-      }catch(e){$("estadoGuardado").textContent="Guardado local · pendiente de sincronizar";toast("Sincronización pendiente: "+e.message);console.warn("Sincronización pendiente",e);break;}
+        if(!cambiosPendientes){await eliminarBorradorLocal(actual.id).catch(()=>{});$("estadoGuardado").textContent="Sincronizado · "+new Date().toLocaleTimeString();}
+      }catch(e){
+        const mensaje=mensajeOperativo(e);
+        $("estadoGuardado").textContent="Sin sincronizar · "+mensaje;
+        toast("Sincronización pendiente. "+mensaje);console.warn("Sincronización pendiente",e);
+        return {ok:false,error:mensaje};
+      }
     }while(cambiosPendientes&&audit===actual&&navigator.onLine);
+    clearTimeout(saveTimer);
+    return {ok:!!actual.version&&!cambiosPendientes&&audit===actual,version:actual.version};
   })();
-  try{await guardadoEnCurso;}finally{guardadoEnCurso=null;if(cambiosPendientes&&audit===actual)scheduleSave();}
+  try{return await guardadoEnCurso;}finally{guardadoEnCurso=null;if(cambiosPendientes&&audit===actual)scheduleSave();}
 }
 
 async function cargarAbiertas(){const el=$("listaAbiertas");el.innerHTML="Cargando registros…";try{await cargarProgramacionCompartida();const {data,error}=await sb.from(TABLE).select("id,estado,datos,auditor,updated_at").in("estado",["BORRADOR","EN PROCESO","PENDIENTE DE CONTINUIDAD","FINALIZADA","CIERRE PARCIAL"]).order("updated_at",{ascending:false});if(error)throw error;const registros=(data||[]).filter(r=>!["FINALIZADA","CERRADO EN SISTEMA","CERRADO POR ADMINISTRADOR"].includes(estadoRecorrido(r)));el.innerHTML=registros.map(r=>\`<div class="open-row" data-fecha="\${esc(String(r.updated_at||"").slice(0,10))}"><span><b>\${esc(r.datos?.unidad||r.datos?.ue||"UE sin registrar")}</b><small>Cortina: \${esc(r.datos?.cortina||"—")} · Cliente: \${esc(r.datos?.cliente||"—")} · Unidad de envío: \${esc(r.datos?.unidad||"—")} \${requiereLogger(r.datos?.cliente,r.datos?.phc_code)?" · REQUIERE DATA LOGGER":""} · OMP \${esc(r.datos?.omp||"")} · Caja: \${esc(r.datos?.eco||"—")} · Unidad \${intentoUnidad(r)} · Último usuario: \${esc(r.datos?.auditor_responsable||r.auditor||"")} · \${new Date(r.updated_at).toLocaleString()}</small></span><span class="match-pill">\${esc(estadoRecorrido(r))}</span><button class="btn btn-primary btn-small" onclick="abrirAuditoria('\${r.id}')">\${isAdmin()?"Editar / cerrar":estadoRecorrido(r)==="ESPERA DE REEMPLAZO"?"Registrar reemplazo":estadoRecorrido(r)==="PENDIENTE DE RECORRIDO"?"Ver / nuevo recorrido":"Abrir / continuar"}</button>\${isAdmin()?\`<button class="btn btn-secondary btn-small" onclick="eliminarAuditoria('\${r.id}')">Eliminar</button>\`:""}</div>\`).join("")||'<div class="muted">No hay auditorías abiertas.</div>';filtrarAbiertas();}catch(e){el.innerHTML=\`<div class="warning">Sin conexión. Puedes recuperar borradores guardados en este dispositivo desde el botón de abajo.</div>\`;}finally{const locales=await listarBorradoresLocales().catch(()=>[]);const respaldos=(await operacionLocal("listar").catch(()=>[])).filter(x=>x.respaldo_conflicto&&(isAdmin()||normalizarHeader(responsableRecorrido(x))===normalizarHeader(userName())));if(respaldos.length)el.insertAdjacentHTML("afterbegin",\`<div class="warning">Borradores protegidos por conflicto de sincronización: \${respaldos.map(x=>\`<button class="btn btn-secondary btn-small" onclick="descargarRespaldoConflicto('\${x.id}')">Descargar copia \${esc(x.datos?.ue||x.datos?.unidad||"UE")}</button>\`).join(" ")}</div>\`);if(locales.length)el.insertAdjacentHTML("afterbegin",\`<div class="warning">\${locales.length} borrador(es) en este dispositivo, pendientes de sincronizar. \${locales.map(r=>\`<button class="btn btn-secondary btn-small" onclick="abrirBorradorLocal('\${r.id}')">Continuar \${esc(r.datos?.unidad||r.datos?.ue||"UE sin registrar")}</button>\`).join(" ")}</div>\`);}}
@@ -8305,13 +8349,13 @@ async function eliminarAuditoria(id){
 async function abrirAuditoria(id){
   if(!puedeAuditar()||!await prepararCambioAuditoria())return;
   try{
-    await cerrarPorInactividad();
+    try{await cerrarPorInactividad();}catch(e){toast("Verificación de inactividad pendiente. "+mensajeOperativo(e));}
     const {data,error}=await sb.from(TABLE).select("*").eq("id",id).single();if(error)throw error;
     if(!isAdmin()&&["FINALIZADA","CERRADO EN SISTEMA","CANCELADA","CERRADO POR ADMINISTRADOR"].includes(estadoRecorrido(data)))return toast("Auditoría cerrada; consulta Reportes.");
     const p=data.payload||{};
     const registro={recorridos:p.recorridos||[],id:data.id,created_at:data.created_at,version:data.updated_at,estado:data.estado,auditor:data.auditor,folio_auditoria:data.folio_auditoria,resultado:data.resultado,datos:data.datos||{},unidad:p.unidad||{},embarque:p.embarque||{},reqMaestro:p.reqMaestro||null,aditamentos:p.aditamentos||{},hallazgos:p.hallazgos||[],fotos:p.fotos||{unidad:[],embarque:[]},observaciones:p.observaciones||""};
     if(!prioridadRows.length){
-      try{await cargarProgramacionCompartida();}catch(err){if(!isAdmin())throw err;toast("Programación no disponible. Revisa la unidad antes de cerrar.");}
+      try{await cargarProgramacionCompartida();}catch(err){toast("Programación no disponible. Revisa la unidad antes de cerrar.");}
     }
     await verificarVersion(registro);
     const local=await operacionLocal("leer",id).catch(()=>null);
@@ -8383,7 +8427,7 @@ async function generarAlertasUnidad(decisiones,estados){
     const folio=r.folio||"AC-2627-"+String(r.consecutivo).padStart(3,"0");
     if(!r.folio){const {data:confirmado,error:e}=await sb.from("Reportes").update({folio}).eq("consecutivo",r.consecutivo).select("folio").single();if(e||!confirmado?.folio)throw e||new Error("Folio no confirmado");}
     estados.push({nombre,folio,estado:"Registrada"});
-    }catch(e){estados.push({nombre,estado:"Pendiente de confirmar",motivo:e.message});}
+    }catch(e){estados.push({nombre,estado:"Pendiente de confirmar",motivo:mensajeOperativo(e)});}
   }
 }
 let cierreAlertasEnCurso=false;
@@ -8393,8 +8437,9 @@ async function sincronizarActual(){
   if(guardadoEnCurso)await guardadoEnCurso;
   if(!recorridoEditable())throw new Error("El recorrido ya no está disponible para edición.");
   if(intervencionAdmin()&&audit.version){await guardarBorradorLocal(audit);await asegurarAdminEmbarques();}
-  await guardarAhora();
-  if(!$("estadoGuardado").textContent.startsWith("Sincronizado"))throw new Error("No se confirmó el guardado. El avance local se conserva.");
+  const guardado=await guardarAhora();
+  if(!guardado?.ok||guardado.version!==audit?.version)throw Error(guardado?.error||"El registro cambió. Vuelve a consultarlo.");
+  clearTimeout(saveTimer);
 }
 async function generarPendientesDelRecorrido(){
   const estados=[];
@@ -8419,7 +8464,7 @@ async function rechazarUnidad(){
     await sincronizarActual();
     const estados=await generarPendientesDelRecorrido();
     await sincronizarActual();
-    if(estados.some(x=>!x.folio)){await resumenAlertasUnidad("Rechazo pendiente · revisa las alertas",estados);return;}
+    
     const anterior=audit, siguiente=structuredClone(audit),d=siguiente.datos;
     d.estado_unidad="RECHAZADA";d.flujo_recorrido="ESPERA DE REEMPLAZO";d.motivo_rechazo=form.motivo;
     d.fin_recorrido=new Date().toISOString();d.accion_recorrido="Unidad rechazada";d.cobertura=coberturaAuditoria();
@@ -8427,90 +8472,155 @@ async function rechazarUnidad(){
     siguiente.estado="PENDIENTE DE CONTINUIDAD";
     await guardarTransicion(anterior,siguiente);renderAudit();
     toast("Unidad rechazada · embarque abierto para reemplazo");
-    if(estados.length)await resumenAlertasUnidad("Unidad rechazada · alertas registradas",estados);
+    if(estados.length)await resumenAlertasUnidad(estados.some(x=>!x.folio)?"Unidad rechazada · alertas pendientes":"Unidad rechazada · alertas registradas",estados);
   }catch(e){toast("No se confirmó el rechazo: "+e.message);}finally{$("vistaAuditoria").inert=false;cierreAlertasEnCurso=false;}
 }
-async function cerrarPorRechazo(){
-  if(cierreAlertasEnCurso||!puedeAuditar()||!audit||estadoRecorrido(audit)!=="ESPERA DE REEMPLAZO"||audit.datos.estado_unidad!=="RECHAZADA")return;
-  const anterior=audit;
-  cierreAlertasEnCurso=true;
-  try{
-    const form=await qaDialog({title:"Finalizar por rechazo",message:"Se cerrará el embarque sin reemplazo, conservando las alertas y evidencias.",accept:"Cerrar"});
-    if(!form||audit!==anterior)return;
-    await verificarVersion(anterior);
-    const siguiente=structuredClone(anterior),d=siguiente.datos;
-    d.motivo_cierre="Rechazo definitivo sin reemplazo: "+(d.motivo_rechazo||"");d.flujo_recorrido="CERRADO";d.cierre_embarque="MANUAL";
-    d.historial_turnos=[...(d.historial_turnos||[]),{accion:"Cierre por rechazo",nombre:userName(),fecha:new Date().toISOString()}];
-    const {data:folio,error}=await sb.rpc(isAdmin()?"smo_emb_cerrar_v12":"emb_cerrar_recorrido",{p_version:anterior.version,p_estado:"CIERRE MANUAL",p_id:String(anterior.id),p_resultado:"RECHAZADO",p_auditor:intervencionAdmin(anterior)?responsableRecorrido(anterior):userName(),p_datos:d,p_payload:payload(siguiente),p_observaciones:siguiente.observaciones||""});
-    if(error)throw error;
-    if(!/^AU-2627-\\d{4,}$/.test(String(folio||"")))throw new Error("Folio no confirmado. Consulta el registro antes de reintentar.");
-    clearTimeout(saveTimer);await eliminarBorradorLocal(anterior.id).catch(()=>{});audit=null;toast("Embarque cerrado por rechazo · "+folio);irVista(PortalAuth.canViewReports()?"reportes":"continuar");
-  }catch(e){toast("No se confirmó el cierre por rechazo: "+e.message);}finally{cierreAlertasEnCurso=false;}
+function etiquetaResultado(r){
+  const d=r.datos||{};
+  if(d.estado_unidad==="RECHAZADA" || r.resultado==="RECHAZADO")return "UNIDAD RECHAZADA";
+  if(r.resultado)return r.resultado;
+  if(d.cierre_embarque==="MANUAL"&&d.resumen_cierre&&!/^LIBERADO/.test(d.resumen_cierre))return d.resumen_cierre;
+  if(d.cierre_embarque==="ADMIN"&&/solo alertas/i.test(d.motivo_cierre||""))return "SOLO ALERTAS";
+  return "SIN DICTAMEN DE LIBERACIÓN";
 }
+function resumenRevision(r){
+  const d=r.datos||{}, revision=revisionAcumulada(r);
+  const rechazo=d.estado_unidad==="RECHAZADA"||r.resultado==="RECHAZADO";
+  const grupo=[...(r.recorridos||[]),r].filter(x=>intentoUnidad(x)===intentoUnidad(r));
+  const folios=new Set(grupo.flatMap(x=>(x.datos?.resultados_alertas||[]).map(a=>a.folio).filter(Boolean)));
+  const pendientes=desviacionesUnidad(r).filter(n=>!(d.resultados_alertas||[]).some(a=>a.nombre===n&&a.folio));
+  const soloAlertas=!!(folios.size||pendientes.length)&&!Object.values(revision.embarque).some(v=>v?.respuesta)&&!Object.values(revision.unidad).some(v=>v?.respuesta==="CUMPLE")&&!revision.hs.some(h=>h.origen==="MANUAL");
+  const patio=patioActual(r);
+  const cambio=!!(patio?.["TRAILER NUMBER"]&&d.eco&&!ecoIgual(patio["TRAILER NUMBER"],d.eco));
+  const logger=d.data_logger==="SÍ"&&(!d.logger_serie_1||!d.logger_serie_2||ecoIgual(d.logger_serie_1,d.logger_serie_2)||["logger_inicio","logger_final"].some(k=>!r.fotos?.[k]?.length));
+  const carga=cambio?d.porcentaje_carga:(patio?.["PERCENT LOADED"]??d.porcentaje_carga);
+  const completa=cargaCompleta({porcentaje_carga:carga});
+  const estimado=resultadoRecorrido(r);
+  const avisos=[];
+  if(rechazo)avisos.push("Unidad rechazada"+(d.motivo_rechazo?" · "+d.motivo_rechazo:"")+".");
+  else if(soloAlertas)avisos.push("Solo alertas de transporte. Sin revisión completa del embarque.");
+  if(!completa){
+    const t=String(carga??"").trim(), porcentaje=Number(t.replace("%","").replace(",","."));
+    avisos.push(t&&porcentaje>=0&&porcentaje<100?"Carga al "+formatoCarga(t)+". Se cerrará con menos del 100% de carga.":(t?"Carga por verificar.":"Carga sin dato.")+" No se ha confirmado el 100%.");
+  }
+  if(cambio)avisos.push("Puertas indica otra caja. Se cerrará la caja registrada "+d.eco+".");
+  if(logger)avisos.push("Evidencias de Data Logger incompletas.");
+  if(folios.size)avisos.push("Alertas registradas · "+[...folios].join(", "));
+  if(pendientes.length)avisos.push("Se intentará registrar "+pendientes.length+" alerta(s) pendientes.");
+  if(!rechazo&&!soloAlertas&&motivosCriticos(r).length)avisos.push(motivosCriticos(r).join(" · "));
+  const permite=completa&&!rechazo&&!cambio&&!logger&&!soloAlertas;
+  const dictamen=rechazo?"RECHAZADO":permite&&estimado==="LIBERADO"?"LIBERADO":"SIN DICTAMEN DE LIBERACIÓN";
+  return {avisos,dictamen,opcion:permite&&estimado!=="LIBERADO",rechazo,soloAlertas,carga,completa,folios,pendientes};
+}
+async function confirmarEmbarque(r,administrativo=false){
+  const info=resumenRevision(r);
+  const modo=administrativo?"SIN DICTAMEN DE LIBERACIÓN":info.dictamen;
+  const modal=document.createElement("dialog");
+  modal.className="qa-rec-modal qa-rec-alertas qa-confirmar-cierre";
+  modal.setAttribute("aria-labelledby","tituloCierre");
+  const titulo=administrativo?"Cierre administrativo":info.rechazo?"Finalizar por rechazo":"Cerrar embarque";
+  const extra=!administrativo&&info.opcion?'<button type="button" class="btn btn-secondary" data-observar>Cerrar y liberar con observación</button>':"";
+  const principal=modo==="LIBERADO"?"Cerrar y liberar":info.rechazo?"Cerrar por rechazo":"Cerrar sin liberar";
+  modal.innerHTML='<div class="qa-rec-title" id="tituloCierre" data-qa-focus tabindex="-1">'+titulo+'</div>'+
+   '<div class="qa-rec-content"><p><b>UE '+esc(r.datos.unidad||r.datos.ue||"—")+(info.completa?' · Carga al 100%':'')+'</b></p>'+
+   info.avisos.map(x=>'<p>'+esc(x)+'</p>').join("")+
+   '<p>Se conservarán las respuestas, evidencias y alertas.</p>'+extra+'</div>'+
+   '<div class="qa-rec-actions"><button class="btn btn-secondary" data-cancel type="button">Volver</button><button type="button" class="btn btn-primary" data-ok>'+principal+'</button></div>';
+  document.body.append(modal);
+  return new Promise((resolve,reject)=>{
+    let liberar=()=>{},fin=false;
+    const done=v=>{if(fin)return;fin=true;if(modal.open)modal.close();modal.remove();liberar();resolve(v);};
+    modal.oncancel=e=>{e.preventDefault();done(null);};modal.onclose=()=>done(null);
+    modal.querySelector("[data-cancel]").onclick=()=>done(null);
+    modal.querySelector("[data-ok]").onclick=()=>done({...info,dictamen:modo});
+    const obs=modal.querySelector("[data-observar]");
+    if(obs)obs.onclick=()=>done({...info,dictamen:"LIBERADO CON OBSERVACIÓN"});
+    try{liberar=abrirModalRecorrido(modal);}catch(e){modal.remove();reject(e);}
+  });
+}
+function resumenFinal(info,estados){
+ const faltan=estados.filter(x=>!x.folio).length;
+ if(info.rechazo)return "UNIDAD RECHAZADA";
+ if(info.soloAlertas)return faltan?(info.folios.size||estados.some(x=>x.folio)?"SOLO ALERTAS · ALGUNAS PENDIENTES":"ALERTAS PENDIENTES"):"SOLO ALERTAS";
+ if(faltan)return "CIERRE CON ALERTAS PENDIENTES";
+ return info.dictamen;
+}
+function puedeCerrar(r){
+ if(!r||!puedeAuditar()||!ABIERTOS_RECORRIDO.includes(r.estado)||r.datos?.cierre_embarque)return false;
+ return recorridoEditable(r)||["PENDIENTE DE RECORRIDO","ESPERA DE REEMPLAZO"].includes(estadoRecorrido(r));
+}
+async function cerrarPorRechazo(){return finalizarAuditoria(true);}
 async function finalizarAuditoria(cerrarEmbarque=false){
-  if(cierreAlertasEnCurso||!puedeAuditar()||!recorridoEditable())return;
-  cierreAlertasEnCurso=true;
-  try{await finalizarAuditoriaInterna(cerrarEmbarque);}finally{$("vistaAuditoria").inert=false;cierreAlertasEnCurso=false;}
+ if(cierreAlertasEnCurso||!puedeAuditar()||!audit)return;
+ const actual=audit;
+ if(!ABIERTOS_RECORRIDO.includes(actual.estado)||actual.datos?.cierre_embarque)return toast("Esta auditoría ya está cerrada.");
+ if(cerrarEmbarque?!puedeCerrar(actual):!recorridoEditable(actual))return toast("El recorrido de otro analista es de solo lectura.");
+ cierreAlertasEnCurso=true;
+ try{
+  let info;
+  if(cerrarEmbarque){
+   info=await confirmarEmbarque(actual);
+   if(!info)return;
+  }else if(!await qaDialog({title:"Terminar mi recorrido",message:"Se guardará tu revisión y el embarque seguirá abierto.",accept:"Guardar recorrido"}))return;
+  if(audit!==actual||!puedeAuditar())return;
+  $("vistaAuditoria").inert=true;
+  const guardado=["ESPERA DE REEMPLAZO","PENDIENTE DE RECORRIDO"].includes(estadoRecorrido(actual));
+  if(guardado&&!intervencionAdmin(actual)){
+    await verificarVersion(actual);
+  }else await sincronizarActual();
+  let estados=[];
+  try{estados=await generarPendientesDelRecorrido();}
+  catch(e){
+   estados=alertasPendientes().map(nombre=>({nombre,estado:"Pendiente de confirmar",motivo:mensajeOperativo(e)}));
+   if(!estados.length)throw e;
+   conservarResultadosAlertas(estados);
+  }
+  if(estados.length&&!guardado)await sincronizarActual();
+  if(!cerrarEmbarque&&estados.some(x=>!x.folio)){
+   await resumenAlertasUnidad("Alertas pendientes · recorrido sin cerrar",estados);return;
+  }
+  if(audit!==actual||!puedeAuditar())throw Error("La sesión cambió. Vuelve a ingresar.");
+  const siguiente=structuredClone(actual), d=siguiente.datos, ahora=new Date().toISOString();
+  if(intervencionAdmin(actual)){
+    const {data,error}=await sb.from(TABLE).select("datos,updated_at").eq("id",actual.id).single();
+    if(error||data?.updated_at!==actual.version)throw error||Error("El registro cambió. Vuelve a consultarlo.");
+    if(data.datos?.historial_admin)d.historial_admin=data.datos.historial_admin;
+  }
+  if(!guardado||!d.fin_recorrido)d.fin_recorrido=ahora;
+  if(!guardado||!d.accion_recorrido)d.accion_recorrido=cerrarEmbarque?"Cierre definitivo":"Recorrido terminado";
+  if(!guardado){d.cobertura=coberturaAuditoria();d.estado_unidad=estadoValidacionUnidad(siguiente);}
+  d.historial_turnos=[...(d.historial_turnos||[]),{accion:cerrarEmbarque?"Cierre definitivo":"Recorrido terminado",nombre:userName(),fecha:ahora}];
+  if(!cerrarEmbarque){
+   d.flujo_recorrido="PENDIENTE DE RECORRIDO";
+   siguiente.estado="PENDIENTE DE CONTINUIDAD";
+   await guardarTransicion(actual,siguiente);
+   renderAudit();toast("Recorrido guardado · embarque abierto");
+   if(estados.length)await resumenAlertasUnidad("Recorrido guardado · alertas registradas",estados);
+   return;
+  }
+  if(estados.some(x=>!x.folio)&&!info.rechazo)info.dictamen="SIN DICTAMEN DE LIBERACIÓN";
+  d.resumen_cierre=resumenFinal(info,estados);
+  d.carga_al_cierre=info.carga??"";
+  if(!guardado && String(info.carga??"").trim())d.porcentaje_carga=info.carga;
+  d.motivo_cierre=[d.resumen_cierre,info.rechazo&&d.motivo_rechazo,!info.completa&&(String(info.carga??"").trim()?"Carga al "+formatoCarga(info.carga):"Carga sin dato"),estados.some(x=>!x.folio)&&"Alertas pendientes de confirmar"].filter(Boolean).join(" · ");
+  d.flujo_recorrido="CERRADO";d.cierre_embarque="MANUAL";
+  d.dictamen_cierre=info.dictamen;d.dictamen_por=userName();d.dictamen_fecha=ahora;d.incumplimientos_cierre=motivosCriticos(siguiente);
+  d.historial_turnos.push({accion:"Dictamen final · "+info.dictamen,nombre:userName(),fecha:ahora,motivo:d.motivo_cierre});
+  const resultado=info.dictamen==="SIN DICTAMEN DE LIBERACIÓN"?null:info.dictamen;
+  const {data:folio,error}=await sb.rpc(isAdmin()?"smo_emb_cerrar_v12":"emb_cerrar_recorrido",{p_version:actual.version,p_estado:"CIERRE MANUAL",p_id:String(actual.id),p_resultado:resultado,p_auditor:responsableRecorrido(actual)||userName(),p_datos:d,p_payload:payload(siguiente),p_observaciones:siguiente.observaciones||""});
+  if(error)throw error;
+  if(!/^AU-\\d{4}-\\d{4,}$/.test(String(folio||"")))throw Error("Folio sin confirmar. Consulta el registro antes de reintentar.");
+  clearTimeout(saveTimer);
+  audit=null;
+  await eliminarBorradorLocal(siguiente.id).catch(()=>{});
+  toast("Embarque cerrado · "+folio+" · "+d.resumen_cierre);
+  irVista(PortalAuth.canViewReports()?"reportes":"continuar");
+  if(estados.length)await resumenAlertasUnidad("Embarque cerrado · "+folio+" · "+d.resumen_cierre,estados);
+ }catch(e){
+  const texto="No se confirmó "+(cerrarEmbarque?"el cierre":"el recorrido")+". "+mensajeOperativo(e);
+  $("estadoGuardado").textContent=texto;toast(texto);
+ }finally{$("vistaAuditoria").inert=false;cierreAlertasEnCurso=false;}
 }
-async function finalizarAuditoriaInterna(cerrarEmbarque=false){
-  if(!recorridoEditable())return;
-  if(isAdmin()&&["CERRADO POR ADMINISTRADOR","FINALIZADA","CERRADO EN SISTEMA","CANCELADA"].includes(estadoRecorrido(audit)))return toast("Usa Administrar auditorías para reabrir antes de finalizar.");
-  if(isAdmin()&&["ESPERA DE REEMPLAZO","PENDIENTE DE RECORRIDO"].includes(estadoRecorrido(audit)))return toast("Inicia el siguiente recorrido o utiliza el cierre administrativo sin liberación.");
-  try{
-    let motivo="", dictamen=null;
-    if(cerrarEmbarque){
-      const p=patioActual(audit);
-      if(p?.["TRAILER NUMBER"]&&audit.datos.eco&&!ecoIgual(p["TRAILER NUMBER"],audit.datos.eco))return toast("La caja reportada por Puertas es distinta. Registra el cambio de caja antes de cerrar.");
-      const estimado=resultadoRecorrido(audit);
-      const loggerPendiente=audit.datos.data_logger==="SÍ"&&(!audit.datos.logger_serie_1||!audit.datos.logger_serie_2||ecoIgual(audit.datos.logger_serie_1,audit.datos.logger_serie_2)||["logger_inicio","logger_final"].some(k=>!(audit.fotos[k]||[]).length));
-      if(cargaCompleta(audit.datos)&&estimado==="LIBERADO"&&!loggerPendiente){dictamen="LIBERADO";}
-      else{
-        const opciones=["SIN DICTAMEN DE LIBERACIÓN"];
-        if(cargaCompleta(audit.datos)&&!loggerPendiente)opciones.push("LIBERADO CON OBSERVACIÓN");
-        if(opciones.length===1){
-          if(!await qaDialog({title:"Cerrar auditoría",message:"Se conservarán las respuestas y alertas. El cierre no libera el embarque.",accept:"Cerrar auditoría"}))return;
-          dictamen=opciones[0];
-        }else{
-          const form=await formularioRecorrido({titulo:"Cerrar auditoría",mensaje:"Conserva las desviaciones registradas. Selecciona el resultado.",aceptar:"Cerrar",campos:[{key:"dictamen",label:"Resultado",options:opciones}]});
-          if(!form)return;dictamen=form.dictamen;
-        }
-      }
-      motivo="Cierre de auditoría; se conservan las respuestas y alertas registradas.";
-    }else{
-      if(!await qaDialog({title:"Terminar mi recorrido",message:"Se guardarán tus respuestas y fotografías, y se generarán las alertas de transporte pendientes. Tu revisión quedará en solo lectura. El embarque seguirá abierto para un nuevo recorrido, independientemente de su porcentaje de carga.",accept:"Guardar recorrido"}))return;
-    }
-    $("vistaAuditoria").inert=true;
-    await sincronizarActual();
-    const estados=await generarPendientesDelRecorrido();
-    await sincronizarActual();
-    if(estados.some(x=>!x.folio)){await resumenAlertasUnidad("Alertas pendientes · recorrido sin cerrar",estados);return;}
-    const anterior=audit,siguiente=structuredClone(audit),d=siguiente.datos;
-    d.fin_recorrido=new Date().toISOString();d.accion_recorrido=cerrarEmbarque?"Cierre definitivo":"Recorrido terminado";
-    d.cobertura=coberturaAuditoria();d.estado_unidad=estadoValidacionUnidad(siguiente);
-    d.historial_turnos=[...(d.historial_turnos||[]),{accion:d.accion_recorrido,nombre:userName(),fecha:d.fin_recorrido,...(motivo?{motivo}:{})}];
-    if(!cerrarEmbarque){
-      d.flujo_recorrido="PENDIENTE DE RECORRIDO";
-      siguiente.estado="PENDIENTE DE CONTINUIDAD";
-      await guardarTransicion(anterior,siguiente);
-      renderAudit();toast("Recorrido guardado · embarque pendiente de otro recorrido");
-      if(estados.length)await resumenAlertasUnidad("Recorrido guardado · alertas registradas",estados);
-      return;
-    }
-    d.motivo_cierre=motivo;d.flujo_recorrido="CERRADO";d.cierre_embarque="MANUAL";
-    const resultado=dictamen==="SIN DICTAMEN DE LIBERACIÓN"?null:dictamen;
-    d.dictamen_cierre=dictamen;d.dictamen_por=userName();d.dictamen_fecha=d.fin_recorrido;d.incumplimientos_cierre=motivosCriticos(siguiente);
-    d.historial_turnos.push({accion:"Dictamen final · "+dictamen,nombre:userName(),fecha:d.fin_recorrido,motivo});
-    const {data:folio,error}=await sb.rpc(isAdmin()?"smo_emb_cerrar_v12":"emb_cerrar_recorrido",{p_version:anterior.version,p_estado:"CIERRE MANUAL",p_id:String(anterior.id),p_resultado:resultado,p_auditor:intervencionAdmin(anterior)?responsableRecorrido(anterior):userName(),p_datos:d,p_payload:payload(siguiente),p_observaciones:siguiente.observaciones||""});
-    if(error)throw error;
-    if(!/^AU-2627-\\d{4,}$/.test(String(folio||"")))throw new Error("Supabase no devolvió un folio válido. Consulta el registro antes de reintentar.");
-    clearTimeout(saveTimer);
-    siguiente.folio_auditoria=folio;siguiente.estado="FINALIZADA";siguiente.resultado=resultado;
-    audit=siguiente;await eliminarBorradorLocal(siguiente.id).catch(()=>{});
-    toast("Embarque cerrado · "+folio);irVista(PortalAuth.canViewReports()?"reportes":"continuar");
-    if(estados.length)await resumenAlertasUnidad("Embarque cerrado · "+folio,estados);
-  }catch(e){toast("No se confirmó el cierre: "+e.message);}
-}
-
 
 async function revisarOrientacionPDF(reg){
   const entries=[];
@@ -8586,7 +8696,7 @@ async function generarPDF(reg=audit){
     if(datos.historial_turnos?.length){bloque("PARTICIPACIÓN DE ANALISTAS");for(const h of datos.historial_turnos)parrafo(h.accion,h.nombre+" · "+new Date(h.fecha).toLocaleString("es-MX"));}
     fila([["UE / NÚMERO DE EMBARQUE",ue],...(datos.unidad&&String(datos.unidad).trim()!==String(ue).trim()?[["Unidad",datos.unidad]]:[]),["OMP",datos.omp],["Fecha",new Date(fecha).toLocaleDateString("es-MX")]]);
     fila([["Auditor",auditor],["Cliente",datos.cliente],["Línea",datos.linea]]);
-    fila([["Teórica",datos.teorica],["Resultado",reg.resultado||"SIN DICTAMEN"]]);
+    fila([["Teórica",datos.teorica],["Resultado",etiquetaResultado(reg)]]);
     const extras=[["Eco",datos.eco],["Tipo físico",datos.tipo_fisico||datos.tipo],["Cortina",datos.cortina],["PHC",datos.phc_code],["Data Logger",datos.data_logger],["Porcentaje de carga",datos.porcentaje_carga]].filter(([k,v])=>v!==undefined&&v!==null&&String(v).trim());
     if(extras.length){bloque("INFORMACIÓN COMPLEMENTARIA");for(let i=0;i<extras.length;i+=3)fila(extras.slice(i,i+3));}
     for(const [titulo,seccion] of [["AUDITORÍA DE UNIDAD",reg.unidad],["AUDITORÍA DE EMBARQUE",reg.embarque]]){
@@ -8621,7 +8731,7 @@ async function generarPDF(reg=audit){
     bloque("HALLAZGOS");const hallazgos=reg.hallazgos||[];if(!hallazgos.length)parrafo("Resultado","Sin hallazgos registrados");
     for(let i=0;i<hallazgos.length;i++){const h=hallazgos[i]||{};parrafo(\`Hallazgo \${i+1} · \${h.clasificacion||"SIN CLASIFICAR"}\`,h.descripcion||h.observaciones||"Sin descripción");parrafo("¿Se solicitó reparación?",h.reparacion||"SIN REGISTRO");if(h.bloque||h.pregunta)parrafo("Origen",[h.bloque,h.pregunta].filter(Boolean).join(" · "));await fotosPDF(h.fotos||[],"Evidencia · hallazgo "+(i+1));}
     bloque("OBSERVACIONES FINALES");parrafo("Observaciones",reg.observaciones||"Sin observaciones");
-    bloque("DICTAMEN FINAL");fila([["Resultado de auditoría",reg.resultado||"SIN DICTAMEN"]]);
+    bloque("DICTAMEN FINAL");fila([["Resultado de auditoría",etiquetaResultado(reg)]]);
     for(const tipo of ["unidad","embarque"]){const fotos=reg.fotos?.[tipo]||[];if(fotos.length){await fotosPDF(fotos,"EVIDENCIA FOTOGRÁFICA · "+tipo);}}
     if(requiereLogger(datos.cliente,datos.phc_code)&&(datos.data_logger==="SÍ"||datos.logger_serie_1||datos.logger_serie_2)){bloque("DATA LOGGER · NÚMEROS DE SERIE");parrafo("Data Logger 1",datos.logger_serie_1||"Sin registro");parrafo("Data Logger 2",datos.logger_serie_2||"Sin registro");}
     if(requiereLogger(datos.cliente,datos.phc_code))for(const [k,l] of Object.entries(LOGGER_FOTOS)){const fotos=reg.fotos?.[k]||[];if(fotos.length){await fotosPDF(fotos,l);}}
@@ -8681,12 +8791,12 @@ document.addEventListener("click",e=>{
 async function cargarReportes(){
  if(!PortalAuth.canViewReports()) return;
 const box=$("tablaReportes");box.textContent="Consultando…";try{let q=sb.from(TABLE).select("*").in("estado",["FINALIZADA","CIERRE PARCIAL","CANCELADA"]).order("fecha_cierre",{ascending:false});const {data,error}=await q;if(error)throw error;qaActualizarOpcionesReportes(data||[]);reportRows=(data||[]).filter(r=>{const d=r.datos||{};const val=(id)=>$(id).value.trim().toLowerCase();const dt=r.fecha_cierre?new Date(r.fecha_cierre):new Date(r.created_at);return(!val("fDesde")||dt>=new Date(val("fDesde")+"T00:00:00"))&&(!val("fHasta")||dt<=new Date(val("fHasta")+"T23:59:59"))&&(!val("fCliente")||String(d.cliente||"").toLowerCase().includes(val("fCliente")))&&(!val("fAuditor")||String(r.auditor||"").toLowerCase().includes(val("fAuditor")));});renderReportes();}catch(e){box.innerHTML=\`<div class="warning">\${esc(e.message)}</div>\`;}}
-function renderReportes(){$("qaAdminAud").hidden=!isAdmin();const all=reportRows;$("tablaReportes").innerHTML=\`<table><thead><tr><th>Fecha</th><th>Unidad</th><th>Cliente</th><th>OMP</th><th>Auditor</th><th>Estado</th><th>Resultado</th><th>PDF</th></tr></thead><tbody>\${all.map(r=>\`<tr><td>\${r.fecha_cierre?new Date(r.fecha_cierre).toLocaleDateString():""}</td><td>\${esc(r.datos?.unidad)}</td><td>\${esc(r.datos?.cliente)}</td><td>\${esc(r.datos?.omp)}</td><td>\${esc(r.auditor)}</td><td>\${esc(estadoRecorrido(r))}</td><td>\${esc(r.resultado||(r.datos?.estado_unidad==="RECHAZADA"?"UNIDAD RECHAZADA · SIN DICTAMEN DE EMBARQUE":"SIN DICTAMEN"))}</td><td><button class="btn btn-secondary btn-small" onclick="generarPDFPorId('\${r.id}')">PDF</button></td></tr>\`).join("")}</tbody></table>\`;}
+function renderReportes(){$("qaAdminAud").hidden=!isAdmin();const all=reportRows;$("tablaReportes").innerHTML=\`<table><thead><tr><th>Fecha</th><th>Unidad</th><th>Cliente</th><th>OMP</th><th>Auditor</th><th>Estado</th><th>Resultado</th><th>Recorridos</th><th>PDF</th></tr></thead><tbody>\${all.map((r,indice)=>\`<tr><td>\${r.fecha_cierre?new Date(r.fecha_cierre).toLocaleDateString():""}</td><td>\${esc(r.datos?.unidad)}</td><td>\${esc(r.datos?.cliente)}</td><td>\${esc(r.datos?.omp)}</td><td>\${esc(r.auditor)}</td><td>\${esc(estadoRecorrido(r))}</td><td>\${esc(etiquetaResultado(r))}</td><td><button class="btn btn-secondary btn-small" onclick="verRecorridos(\${indice})">Ver (\${(r.payload?.recorridos||[]).length+1})</button></td><td><button class="btn btn-secondary btn-small" onclick="generarPDFPorId('\${r.id}')">PDF</button></td></tr>\`).join("")}</tbody></table>\`;}
 async function generarPDFPorId(id){const r=reportRows.find(x=>x.id===id);if(!r)return;try{const {data,error}=await sb.from(TABLE).select("*").eq("id",id).single();if(error)throw error;const p=data.payload||{};await generarPDF({...data,...p,datos:data.datos||{},resultado:data.resultado,auditor:data.auditor});}catch(e){toast("No se pudo generar el PDF de esta auditoría: "+e.message);}}
 function limpiarFiltros(){["fDesde","fHasta","fCliente","fAuditor"].forEach(x=>$(x).value="");cargarReportes();}
 function exportarExcel(){
  if(!PortalAuth.isAdmin()) return;
-if(!reportRows.length)return toast("No hay datos para exportar.");const rows=reportRows.map(r=>({FECHA:r.fecha_cierre,UNIDAD:r.datos?.unidad,CLIENTE:r.datos?.cliente,OMP:r.datos?.omp,AUDITOR:r.auditor,LINEA:r.datos?.linea,RESULTADO:r.resultado,HALLAZGOS:new Set([...(r.payload?.hallazgos||[]),...(r.payload?.recorridos||[]).flatMap(x=>x.hallazgos||[])].map(h=>h.id||h.descripcion)).size,UNIDADES_INSPECCIONADAS:intentoUnidad(r),RECORRIDOS:(r.payload?.recorridos||[]).length+1}));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),"Auditorías");XLSX.writeFile(wb,"Reporte_Auditorias_Embarques.xlsx");}
+if(!reportRows.length)return toast("No hay datos para exportar.");const rows=reportRows.map(r=>({FECHA:r.fecha_cierre,UNIDAD:r.datos?.unidad,CLIENTE:r.datos?.cliente,OMP:r.datos?.omp,AUDITOR:r.auditor,LINEA:r.datos?.linea,RESULTADO:etiquetaResultado(r),HALLAZGOS:new Set([...(r.payload?.hallazgos||[]),...(r.payload?.recorridos||[]).flatMap(x=>x.hallazgos||[])].map(h=>h.id||h.descripcion)).size,UNIDADES_INSPECCIONADAS:intentoUnidad(r),RECORRIDOS:(r.payload?.recorridos||[]).length+1}));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),"Auditorías");XLSX.writeFile(wb,"Reporte_Auditorias_Embarques.xlsx");}
 async function init(){try{const {error}=await sb.from(TABLE).select("id").limit(1);if(error)throw error;$("conexionEstado").textContent="Sistema disponible"; }catch(e){$("conexionEstado").textContent="No se pudo conectar: "+e.message;}const {data}=await sb.from(TABLE).select("estado");const n=data||[];$("homeStats").innerHTML=[["En proceso",n.filter(x=>x.estado==="EN PROCESO"||x.estado==="BORRADOR").length],["Finalizadas",n.filter(x=>x.estado==="FINALIZADA").length]].map(x=>\`<div class="report-kpi"><span>\${x[0]}</span><b>\${x[1]}</b></div>\`).join("");}
 window.addEventListener("beforeunload",()=>stream?.getTracks().forEach(t=>t.stop()));
 
@@ -8707,43 +8817,85 @@ async function adminRPC(nombre,parametros){
   if(!destino)throw Error("Acción administrativa inválida");
   return PortalAuth.primaryClient().rpc(destino,parametros);
 }
-async function qaAdminPanel(){
+async function qaAdminPanel(idInicial=null,indice=null){
  if(!isAdmin())return;
  try{await asegurarAdminEmbarques();}catch(e){return toast(e.message);}
- const m=document.createElement('dialog');m.style.cssText='width:min(760px,94vw);max-height:85vh;overflow:auto;padding:20px;border:1px solid #ccd5df;border-radius:12px';
+ const m=document.createElement('dialog');m.className='qa-consulta';m.style.cssText='width:min(760px,94vw);max-height:85vh;overflow:auto;padding:20px;border:1px solid #ccd5df;border-radius:12px';
  m.innerHTML='<h2>Administrar auditorías</h2><div class="field"><label>Unidad de envío</label><input id="qaAdmUE"></div><button class="btn btn-primary" id="qaAdmBuscar">Buscar</button> <button class="btn btn-secondary" id="qaAdmSalir">Cerrar</button><div id="qaAdmLista"></div><div id="qaAdmEditor"></div>';
  document.body.append(m);m.showModal();m.onclose=()=>m.remove();m.querySelector('#qaAdmSalir').onclick=()=>m.close();
+ if(!idInicial&&window.smoAdminOpen){
+   const todos=document.createElement('button');todos.type='button';todos.className='btn btn-secondary';todos.textContent='Ver todos los registros';
+   todos.onclick=()=>{m.close();window.smoAdminOpen('embarques');};m.querySelector('#qaAdmSalir').before(todos);
+ }
  const lista=m.querySelector('#qaAdmLista'),editor=m.querySelector('#qaAdmEditor');
- m.querySelector('#qaAdmBuscar').onclick=async()=>{editor.replaceChildren();lista.textContent='Consultando…';const ue=m.querySelector('#qaAdmUE').value.trim();if(!ue){lista.textContent='Escribe la unidad de envío';return;}const {data,error}=await sb.from(TABLE).select('*').eq('datos->>unidad',ue).order('updated_at',{ascending:false});lista.replaceChildren();if(error){lista.textContent=error.message;return;}for(const r of data||[]){const b=document.createElement('button');b.className='btn btn-secondary';b.textContent=(r.auditor||'')+' · '+estadoRecorrido(r)+' · '+new Date(r.updated_at).toLocaleString();b.onclick=()=>editar(r);lista.append(b);const e=document.createElement("button");e.className="btn btn-secondary";e.textContent="Editar recorridos";e.onclick=()=>qaEditarRecorridos(r,editor);lista.append(e);const f=document.createElement("button");f.className="btn btn-primary";f.textContent="Abrir / editar formulario";f.onclick=()=>{m.close();abrirAuditoria(r.id);};lista.append(f);}if(!data?.length)lista.textContent='Sin registros';};
- function editar(r){editor.innerHTML='<hr><h3>Intervención administrativa</h3><div class="field"><label>Acción</label><select id="qaAdmAcc"><option value="editar">Editar datos</option><option value="cerrar">Forzar cierre sin liberación</option><option value="reabrir">Reabrir / reasignar</option><option value="cancelar">Cancelar auditoría</option></select></div><div class="field"><label>Analista responsable</label><input id="qaAdmAuditor"></div><div class="field"><label>Caja / eco</label><input id="qaAdmEco"></div><div class="field"><label>Cortina</label><input id="qaAdmCortina"></div><div class="field"><label>Motivo obligatorio</label><textarea id="qaAdmMotivo"></textarea></div><button class="btn btn-primary" id="qaAdmGuardar">Confirmar intervención</button><p id="qaAdmEstado"></p>';const get=id=>editor.querySelector('#'+id);get('qaAdmAuditor').value=r.datos?.auditor_responsable||r.auditor||'';get('qaAdmEco').value=r.datos?.eco||'';get('qaAdmCortina').value=r.datos?.cortina||'';get('qaAdmGuardar').onclick=async()=>{const motivo=get('qaAdmMotivo').value.trim(),accion=get('qaAdmAcc').value;if(!motivo)return toast('Indica el motivo');if(accion==='cancelar'&&prompt('Para cancelar esta auditoría escribe CANCELAR')!=='CANCELAR')return;if(!confirm('¿Confirmar intervención administrativa?'))return;const btn=get('qaAdmGuardar');btn.disabled=true;try{const {error}=await adminRPC('qa_emb_admin_intervenir_v10',{p_id:String(r.id),p_version:r.updated_at,p_accion:accion,p_motivo:motivo,p_responsable:get('qaAdmAuditor').value.trim(),p_eco:get('qaAdmEco').value.trim(),p_cortina:get('qaAdmCortina').value.trim()});if(error)throw error;editor.textContent='Intervención registrada.';await cargarReportes();}catch(e){get('qaAdmEstado').textContent=e.message;btn.disabled=false;}};}
+ m.querySelector('#qaAdmBuscar').onclick=async()=>{editor.replaceChildren();lista.textContent='Consultando…';const ue=m.querySelector('#qaAdmUE').value.trim();if(!ue){lista.textContent='Escribe la unidad de envío';return;}const {data,error}=await sb.from(TABLE).select('*').eq('datos->>unidad',ue).order('updated_at',{ascending:false});lista.replaceChildren();if(error){lista.textContent=mensajeOperativo(error);return;}if(!data?.length){lista.textContent='Sin auditorías para esta unidad.';return;}for(const r of data||[]){const b=document.createElement('button');b.className='btn btn-secondary';b.textContent=(r.auditor||'')+' · '+estadoRecorrido(r)+' · '+new Date(r.updated_at).toLocaleString();b.onclick=()=>{editar(r);editor.scrollIntoView({block:'start'});};lista.append(b);const e=document.createElement("button");e.className="btn btn-secondary";e.textContent="Editar recorridos";e.onclick=()=>{qaEditarRecorridos(r,editor);editor.scrollIntoView({block:"start"});};lista.append(e);const f=document.createElement("button");f.className="btn btn-primary";f.textContent="Abrir / editar formulario";f.onclick=()=>{m.close();abrirAuditoria(r.id);};lista.append(f);}if(!data?.length)lista.textContent='Sin registros';};
+ if(idInicial){
+   lista.textContent="Consultando…";
+   try{
+    const {data:r,error}=await sb.from(TABLE).select("*").eq("id",idInicial).single();
+    if(error||!r)throw error||Error("No se encontró la auditoría.");
+    if(!m.open||!isAdmin())return;
+    m.querySelector("#qaAdmUE").value=r.datos?.unidad||r.datos?.ue||"";
+    lista.replaceChildren();
+    const action=(label,fn)=>{const b=document.createElement("button");b.type="button";b.className="btn btn-secondary btn-small";b.textContent=label;b.onclick=fn;lista.append(b);};
+    action("Administrar datos",()=>editar(r));
+    action("Editar recorridos",()=>qaEditarRecorridos(r,editor));
+    action("Abrir formulario",()=>{m.close();abrirAuditoria(r.id);});
+    if(indice===null)editar(r);else qaEditarRecorridos(r,editor,indice);
+   }catch(e){lista.textContent=mensajeOperativo(e);}
+ }
+ function editar(r){editor.innerHTML='<hr><h3>Intervención administrativa</h3><div class="field"><label>Acción</label><select id="qaAdmAcc"><option value="editar">Editar datos</option><option value="cerrar">Forzar cierre sin liberación</option><option value="reabrir">Reabrir / reasignar</option><option value="cancelar">Cancelar auditoría</option></select></div><div class="field"><label>Analista responsable</label><input id="qaAdmAuditor"></div><div class="field"><label>Caja / eco</label><input id="qaAdmEco"></div><div class="field"><label>Cortina</label><input id="qaAdmCortina"></div><div class="field"><label for="qaAdmMotivo">Motivo</label><textarea id="qaAdmMotivo" maxlength="500"></textarea></div><button class="btn btn-primary" id="qaAdmGuardar">Confirmar intervención</button><p id="qaAdmEstado"></p>';const get=id=>editor.querySelector('#'+id);get('qaAdmAuditor').value=r.datos?.auditor_responsable||r.auditor||'';get('qaAdmEco').value=r.datos?.eco||'';get('qaAdmCortina').value=r.datos?.cortina||'';get('qaAdmAcc').onchange=()=>{
+ const cerrar=get('qaAdmAcc').value==='cerrar';
+ for(const id of ['qaAdmMotivo','qaAdmAuditor','qaAdmEco','qaAdmCortina'])get(id).parentElement.hidden=cerrar;
+ get('qaAdmGuardar').textContent=cerrar?'Cerrar sin liberar':'Confirmar intervención';
+ };get('qaAdmGuardar').onclick=async()=>{const accion=get('qaAdmAcc').value;let motivo=get('qaAdmMotivo').value.trim();
+ if(accion==='cerrar'){
+  const info=resumenRevision({...r,...r.payload,datos:r.datos||{},resultado:r.resultado});
+  const texto=['Cerrar sin liberar',...info.avisos.filter(x=>!x.startsWith("Se intentará")), ...(info.pendientes.length?["Hay alertas pendientes."]:[])].join(' · ');
+  if(!confirm(texto+' ¿Confirmar cierre?'))return;
+  motivo=texto;
+ }else if(!motivo){get('qaAdmEstado').textContent='Indica el motivo';return;}if(accion==='cancelar'&&prompt('Para cancelar esta auditoría escribe CANCELAR')!=='CANCELAR')return;if(accion!=='cerrar'&&!confirm('¿Confirmar intervención administrativa?'))return;const btn=get('qaAdmGuardar');btn.disabled=true;try{const {error}=await adminRPC('qa_emb_admin_intervenir_v10',{p_id:String(r.id),p_version:r.updated_at,p_accion:accion,p_motivo:motivo,p_responsable:get('qaAdmAuditor').value.trim(),p_eco:get('qaAdmEco').value.trim(),p_cortina:get('qaAdmCortina').value.trim()});if(error)throw error;editor.textContent='Intervención registrada.';await cargarReportes();}catch(e){get('qaAdmEstado').textContent=mensajeOperativo(e);btn.disabled=false;}};}
 }
 
-function qaEditarRecorridos(r,editor){
+function qaEditarRecorridos(r,editor,indice=null){
+ if(!isAdmin())return;
  const p=r.payload||{}, registros=[p,...(p.recorridos||[])];
  editor.replaceChildren(); const h=document.createElement('h3');h.textContent='Editar recorrido (administrador)';editor.append(h);
  const sel=document.createElement('select');registros.forEach((x,i)=>{const o=document.createElement('option');o.value=i;o.textContent=(i===0?'Actual':'Histórico '+i)+' · '+(x.auditor||x.datos?.auditor_responsable||r.auditor||'');sel.append(o)});editor.append(sel);
  const body=document.createElement('div');editor.append(body);
  function render(){body.replaceChildren();const idx=Number(sel.value),x=registros[idx];const changes=[];
  for(const sec of ['unidad','embarque']){const t=document.createElement('h4');t.textContent=sec;body.append(t);for(const [k,v] of Object.entries(x[sec]||{})){if(!v||typeof v!=='object')continue;const l=document.createElement('label');l.textContent=k;const q=document.createElement('select');for(const val of [...new Set([v.respuesta||'', 'CUMPLE','NO CUMPLE','NO APLICA',''])]){const o=document.createElement('option');o.value=val;o.textContent=val||'Pendiente';q.append(o)}q.value=v.respuesta||'';l.append(q);body.append(l);changes.push({sec,k,q,original:q.value});}}
- const motivo=document.createElement('textarea');motivo.placeholder='Motivo obligatorio';body.append(motivo);const aviso=document.createElement('p');body.append(aviso);const btn=document.createElement('button');btn.className='btn btn-primary';btn.textContent='Guardar correcciones';body.append(btn);btn.onclick=async()=>{const patch=changes.filter(c=>c.q.value!==c.original).map(c=>({seccion:c.sec,clave:c.k,respuesta:c.q.value}));if(!motivo.value.trim()||!patch.length){aviso.textContent='Indica motivo y modifica al menos una respuesta.';return;}if(!confirm('Guardar corrección y dejar el dictamen pendiente de revisión?'))return;btn.disabled=true;try{const {error}=await adminRPC('qa_emb_admin_editar_recorrido_v10',{p_id:String(r.id),p_version:r.updated_at,p_indice:idx-1,p_cambios:patch,p_motivo:motivo.value.trim()});if(error)throw error;body.textContent='Corrección guardada. Busca nuevamente para actualizar el registro.';}catch(e){aviso.textContent=e.message;btn.disabled=false;}};
- }sel.onchange=render;render();
+ const motivo=document.createElement('textarea');motivo.placeholder='Motivo obligatorio';body.append(motivo);const aviso=document.createElement('p');body.append(aviso);const btn=document.createElement('button');btn.className='btn btn-primary';btn.textContent='Guardar correcciones';body.append(btn);btn.onclick=async()=>{const patch=changes.filter(c=>c.q.value!==c.original).map(c=>({seccion:c.sec,clave:c.k,respuesta:c.q.value}));if(!motivo.value.trim()||!patch.length){aviso.textContent='Indica motivo y modifica al menos una respuesta.';return;}if(!confirm('Guardar corrección y dejar el dictamen pendiente de revisión?'))return;btn.disabled=true;try{const {error}=await adminRPC('qa_emb_admin_editar_recorrido_v10',{p_id:String(r.id),p_version:r.updated_at,p_indice:idx-1,p_cambios:patch,p_motivo:motivo.value.trim()});if(error)throw error;body.textContent='Corrección guardada.';sel.disabled=true;
+ if(audit?.id===r.id&&audit.version===r.updated_at){
+  const {data:ref,error:err}=await sb.from(TABLE).select("*").eq("id",r.id).single();
+  if(!err&&ref&&audit?.id===r.id&&audit.version===r.updated_at){
+   audit={...audit,...ref.payload,datos:ref.datos,resultado:ref.resultado,estado:ref.estado,auditor:ref.auditor,version:ref.updated_at};renderAudit();
+  }
+ }
+ if(!$("vistaReportes").classList.contains("hidden"))await cargarReportes();}catch(e){aviso.textContent=mensajeOperativo(e);btn.disabled=false;}};
+ }if(indice!==null)sel.value=String(indice+1);sel.onchange=render;render();
 }
 
 async function qaForzarCierreV10(interno=false){
  if(!intervencionAdmin(audit)||(!interno&&cierreAlertasEnCurso))return;
- if(!await qaDialog({title:"Cerrar como administrador",message:"Se conservarán las evidencias y alertas. El cierre administrativo no libera el embarque.",accept:"Cerrar"}))return;
+ const info=await confirmarEmbarque(audit,true);if(!info)return;
  cierreAlertasEnCurso=true;
  try{
   $("vistaAuditoria").inert=true;
   await sincronizarActual();
   let estados=[];let aviso="";try{estados=await generarPendientesDelRecorrido();}catch(e){aviso=" · Alertas pendientes: "+e.message;}
   await sincronizarActual();
-  const {error}=await adminRPC("qa_emb_admin_intervenir_v10",{p_id:String(audit.id),p_version:audit.version,p_accion:"cerrar",p_motivo:"Cierre administrativo sin liberación"+aviso+(estados.some(x=>!x.folio)?" · Alertas pendientes de emisión":""),p_responsable:responsableRecorrido(audit),p_eco:audit.datos.eco||"",p_cortina:audit.datos.cortina||""});
+  const {error}=await adminRPC("qa_emb_admin_intervenir_v10",{p_id:String(audit.id),p_version:audit.version,p_accion:"cerrar",p_motivo:"Cierre administrativo sin liberación · "+resumenFinal(info,estados)+(info.completa?"":" · Carga "+(formatoCarga(info.carga)||"sin dato"))+aviso+(estados.some(x=>!x.folio)?" · Alertas pendientes de emisión":""),p_responsable:responsableRecorrido(audit),p_eco:audit.datos.eco||"",p_cortina:audit.datos.cortina||""});
   if(error)throw error;
   clearTimeout(saveTimer);await eliminarBorradorLocal(audit.id).catch(()=>{});audit=null;toast("Cerrado por administrador");irVista("continuar");
  }catch(e){toast("No se confirmó el cierre administrativo: "+e.message);}finally{$("vistaAuditoria").inert=false;cierreAlertasEnCurso=false;}
 }
 init();
+if(isAdmin()&&location.hash.startsWith("#administrar=")){
+ const rid=new URLSearchParams(location.hash.slice(1)).get("administrar");
+ history.replaceState(null,"",location.pathname+location.search);
+ if(rid)qaAdminPanel(rid);
+}
 cargarProgramacionCompartida();
 setInterval(async()=>{if(document.hidden||!puedeAuditar())return;try{const n=await cerrarPorInactividad();if(n){toast(n+" auditoría(s) cerradas por inactividad");if(!$("vistaContinuar").classList.contains("hidden"))await cargarAbiertas();else await actualizarEstadosPuertas();await init();}}catch(e){console.warn("Cierre por inactividad",e);}},60000);
 document.addEventListener("keydown",e=>{if(e.key==="Escape"){const overlay=$("auditoriasInicioOverlay");if(overlay&&!overlay.classList.contains("hidden")&&puedeAuditar())ocultarMenuPrincipal();}});
@@ -9915,7 +10067,7 @@ function qaDialog({
 }
 <\/script>
 \x3cscript>aplicarPermisosEmbarques();<\/script>
-\x3cscript src="smo-admin-v12.js?v=20261223-admin13"><\/script>
+\x3cscript src="smo-admin.js"><\/script>
 </body>
 </html>
 
@@ -10025,7 +10177,19 @@ function qaDialog({
 <style id="qa-flujo-recorridos-v2">
 #flujoAuditoria{padding:10px 12px;margin:0 0 10px;border-left:4px solid #1e6091}
 #flujoAuditoria.qa-espera{border-left-color:#a10a04}
-#accionesRecorrido[hidden]{display:none!important}
+#accionesRecorrido[hidden],#accionesRecorrido>[hidden]{display:none!important}
+#accionesRecorrido.solo-cierre{grid-template-columns:1fr}
+.qa-consulta{box-sizing:border-box;max-width:95vw;width:min(800px,95vw);max-height:86dvh!important;overflow:auto!important;overscroll-behavior:contain;margin:auto!important;border-radius:12px;border:1px solid #cddae7;background:white;color:#163b60;padding:14px}
+.qa-consulta::backdrop{background:#091d34aa}
+.qa-consulta select,.qa-consulta input,.qa-consulta textarea{display:block;width:100%;padding:8px;margin:4px 0 10px;border:1px solid #cedae6;border-radius:6px;box-sizing:border-box;color:#163b60;background:white}
+.qa-consulta [hidden]{display:none!important}.qa-consulta .btn{margin:3px}
+#flujoAuditoria .qa-historial, .qa-consulta .qa-historial{display:block!important;overflow:visible;max-height:none}
+.qa-historial details>summary{display:list-item!important;min-height:36px;line-height:1.5;padding:7px 3px;touch-action:manipulation;overflow-wrap:anywhere}
+.qa-historial details[open]>summary{border-bottom:1px solid #cbd8e6;margin-bottom:8px}
+.qa-confirmar-cierre .qa-rec-content p:first-child{font-size:15px}
+.qa-confirmar-cierre .qa-rec-content p:nth-child(2){font-weight:bold}
+#finEmbarque .btn{background:#183c61!important;color:#fff!important;border-color:#183c61!important}
+#estadoGuardado{white-space:normal;overflow-wrap:anywhere}
 .qa-flujo-head{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .qa-flujo-head b{font-size:14px;color:#163b60}
 .qa-flujo-meta,.qa-flujo-note{font-size:12px;color:#475569;margin:3px 0}

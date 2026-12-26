@@ -25,6 +25,10 @@ function notify(message, type = "error") {
     $("notice").hidden = false;
 }
 const qaUsers = [
+    "ANGEL MORENO",
+    "JOSEFINA MENDOZA",
+    "NUEVO 1",
+
     "ITZEL MENDOZA",
     "ANTONIO BADILLO",
     "ARIADNA ROSAS",
@@ -298,7 +302,7 @@ function rejectionRows(rows, start, end, analyst) {
         for (const snap of [...(Array.isArray(p.recorridos) ? p.recorridos : []), {...p, datos:r.datos, auditor:r.auditor, resultado:r.resultado, fecha_cierre:r.fecha_cierre, updated_at:r.updated_at}]) {
             const closure = (snap.datos?.historial_turnos || []).filter(h => h.accion === 'Cierre').at(-1);
             const current = !!snap.updated_at;
-            const time = Date.parse(current ? snap.updated_at : (closure?.fecha || snap.fecha_cierre));
+            const time = Date.parse(snap.datos?.fin_recorrido || (current ? snap.updated_at : (snap.fecha_cierre || closure?.fecha)));
             const who = norm(current ? snap.auditor : (closure?.nombre || snap.auditor));
             if (!(time >= start && time < end) || (analyst && who !== analyst)) continue;
             const issues = new Set();
@@ -308,7 +312,7 @@ function rejectionRows(rows, start, end, analyst) {
                 }
             }
             for (const issue of snap.hallazgos || []) if (norm(issue.clasificacion) === 'CRÍTICO' && issue.descripcion) issues.add(issue.descripcion);
-            if (norm(snap.resultado) === 'RECHAZADO' && !issues.size) issues.add('Dictamen rechazado');
+            if (norm(snap.resultado) === 'RECHAZADO' || snap.datos?.estado_unidad === 'RECHAZADA') issues.add(snap.datos?.motivo_rechazo || 'Unidad rechazada');
             if (!issues.size) continue;
             const d = snap.datos || r.datos || {};
             const key = norm(d.ue || d.unidad || r.id) + '|' + norm(d.cortina);
@@ -333,14 +337,19 @@ function renderRounds(rows, start, end, analyst) {
         function record(snapshot, fallbackDate, fallbackName) {
             const sd = snapshot.datos || {};
             const history = Array.isArray(sd.historial_turnos) ? sd.historial_turnos : [];
-            const closure = history.filter(h => h.accion === 'Cierre').at(-1);
-            const date = Date.parse(closure?.fecha || snapshot.fecha_cierre || fallbackDate || '');
-            const who = norm(closure?.nombre || snapshot.auditor || fallbackName);
+            const closure = history.filter(h => h.accion === 'Cierre' || h.accion === 'Recorrido terminado' || h.accion === 'Cierre definitivo' || h.accion?.startsWith('Unidad rechazada')).at(-1);
+            const date = Date.parse(sd.fin_recorrido || snapshot.fecha_cierre || fallbackDate || closure?.fecha || '');
+            const who = norm(sd.auditor_responsable || snapshot.auditor || fallbackName || closure?.nombre);
             if (!Number.isFinite(date)) return;
-            events.set(date + '|' + who, {date, who, load: sd.porcentaje_carga});
+            const id = sd.recorrido_id || (date + '|' + who);
+            const status = sd.estado_unidad === 'RECHAZADA' ? 'Unidad rechazada' :
+                sd.cierre_embarque === 'MANUAL' && sd.resumen_cierre && !/^LIBERADO/.test(sd.resumen_cierre) ? sd.resumen_cierre :
+                snapshot.resultado || sd.accion_recorrido || 'Recorrido terminado';
+            events.set(id, {id, date, who, load: sd.porcentaje_carga, status, eco:sd.eco});
         }
         snapshots.forEach(x => record(x));
-        if (['FINALIZADA','CIERRE PARCIAL'].includes(norm(r.estado)) && d.cierre_embarque !== 'SISTEMA') {
+        const terminado = d.fin_recorrido && (['PENDIENTE DE RECORRIDO','ESPERA DE REEMPLAZO'].includes(d.flujo_recorrido) || d.accion_recorrido);
+        if (terminado || (['FINALIZADA','CIERRE PARCIAL'].includes(norm(r.estado)) && d.cierre_embarque !== 'SISTEMA')) {
             record(r, r.fecha_cierre, r.auditor);
         }
         const period = [...events.values()].filter(e => inPeriod(e.date));
@@ -350,10 +359,10 @@ function renderRounds(rows, start, end, analyst) {
         if (!active) continue;
         const u = units.get(key) || {row:r, events:new Map()};
         if (Date.parse(r.updated_at) > Date.parse(u.row.updated_at)) u.row = r;
-        period.forEach(e => u.events.set(e.date + '|' + e.who,e));
+        period.forEach(e => u.events.set(e.id,e));
         units.set(key,u);
     }
-    const detail = [], zero = [], counts = [0,0,0,0,0];
+    const detail = [], groups = [], zero = [], counts = [0,0,0,0,0];
     let total = 0;
     for (const u of units.values()) {
         const all = [...u.events.values()];
@@ -362,10 +371,45 @@ function renderRounds(rows, start, end, analyst) {
         if (!own.length) continue;
         counts[Math.min(4,own.length)]++;
         total += own.length;
-        detail.push([...ship(u.row), own.length, own.at(-1).load || '—', u.row.datos?.cierre_embarque === 'SISTEMA' ? 'Cerrado en sistema' : 'Estado actual: ' + u.row.estado]);
+        const d = u.row.datos || {};
+        const status = d.cierre_embarque === 'SISTEMA' ? 'Cerrado en sistema' : d.estado_unidad === 'RECHAZADA' ? 'Unidad rechazada' :
+            d.cierre_embarque === 'MANUAL' ? u.row.resultado || (!/^LIBERADO/.test(d.resumen_cierre || '') && d.resumen_cierre) || 'Sin dictamen de liberación' : u.row.estado;
+        detail.push([...ship(u.row), own.length, own.at(-1).load ?? '—', status]);
+        groups.push(own);
     }
     replace('coverage', [['Recorridos finalizados' , total], ['Unidades con 1 recorrido',counts[1]], ['Unidades con 2 recorridos',counts[2]], ['Unidades con 3 recorridos',counts[3]], ['Unidades con 4 o más',counts[4]], ['Sin recorrido registrado (equipo)',zero.length], ['Cobertura total de programación','No disponible: sin historial de puertas']]);
     replace('done',detail);
+    // Keep the numeric value unchanged for the shift total, downloads and saved reports.
+    [...$('done').rows].forEach((tr,index)=>{
+        const cell = tr.cells[3], events = groups[index], unit = tr.cells[1].textContent;
+        const open = document.createElement('button');
+        open.type = 'button';
+        open.textContent = cell.textContent;
+        open.title = 'Ver recorridos de la UE ' + unit;
+        open.setAttribute('aria-label',open.title+' ('+events.length+')');
+        open.style.cssText='background:transparent;color:inherit;border:1px solid currentColor;min-width:36px;padding:5px 9px;cursor:pointer;border-radius:6px;text-decoration:underline';
+        cell.replaceChildren(open);
+        open.onclick = ()=>{
+            const dlg = document.createElement('dialog');
+            dlg.style.cssText='width:min(440px,92vw);max-height:80dvh;overflow:auto;box-sizing:border-box;margin:auto;background:#fff;color:#183956;border:1px solid #9aafc2;border-radius:12px;padding:16px';
+            const label = document.createElement('strong');
+            label.textContent = 'UE '+unit+' · Recorridos del turno';
+            dlg.append(label);
+            for (const e of events) {
+                const line = document.createElement('div');
+                line.style.cssText='border-top:1px solid #d6e1eb;padding:10px 0;margin-top:8px;line-height:1.5';
+                const name = document.createElement('b');
+                name.textContent = e.who || 'Sin analista';
+                const load = e.load==null || e.load==='' ? 'Sin carga registrada' : 'Carga '+e.load+(/%/.test(String(e.load))?'':'%');
+                line.append(name,document.createElement('br'),[new Date(e.date).toLocaleString('es-MX'),e.eco&&'Eco '+e.eco,load,e.status].filter(Boolean).join(' · '));
+                dlg.append(line);
+            }
+            const close = document.createElement('button');
+            close.type='button';close.textContent='Cerrar';close.onclick=()=>dlg.close();
+            close.style.cssText='background:#163959;color:white;min-height:40px;padding:7px 15px;border-radius:7px';
+            dlg.append(close);dlg.onclose=()=>dlg.remove();document.body.append(dlg);dlg.showModal();
+        };
+    });
     replace('zero',zero);
 }
 
