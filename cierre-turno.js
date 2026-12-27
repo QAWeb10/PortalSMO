@@ -327,10 +327,11 @@ function rejectionRows(rows, start, end, analyst) {
 function renderRounds(rows, start, end, analyst) {
     const units = new Map();
     const inPeriod = t => t >= start && t < end;
-    const norm = v => String(v || '').trim().toUpperCase();
+    const norm = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g,' ').toUpperCase();
+    analyst = norm(analyst);
     for (const r of rows) {
-        const d = r.datos || {};
-        const key = norm(d.unidad || d.ue).replace(/\s+/g, '').replace(/\.0+$/, '').replace(/^0+(?=[A-Z0-9])/, '');
+        const d = {...(r.payload?.datos || {}), ...(r.datos || {})};
+        const key = norm(d.ue || d.unidad).replace(/\s+/g, '').replace(/\.0+$/, '').replace(/^0+(?=[A-Z0-9])/, '');
         if (!key || norm(r.estado) === 'CANCELADA') continue;
         const events = new Map();
         const snapshots = Array.isArray(r.payload?.recorridos) ? r.payload.recorridos : [];
@@ -338,20 +339,20 @@ function renderRounds(rows, start, end, analyst) {
             const sd = snapshot.datos || {};
             const history = Array.isArray(sd.historial_turnos) ? sd.historial_turnos : [];
             const closure = history.filter(h => h.accion === 'Cierre' || h.accion === 'Recorrido terminado' || h.accion === 'Cierre definitivo' || h.accion?.startsWith('Unidad rechazada')).at(-1);
-            const date = Date.parse(sd.fin_recorrido || snapshot.fecha_cierre || fallbackDate || closure?.fecha || '');
-            const who = norm(sd.auditor_responsable || snapshot.auditor || fallbackName || closure?.nombre);
+            const date = [sd.fin_recorrido, snapshot.fecha_cierre, closure?.fecha, fallbackDate].map(v=>Date.parse(v || '')).find(Number.isFinite);
+            const who = norm(sd.auditor_responsable || snapshot.auditor || closure?.nombre || fallbackName);
             if (!Number.isFinite(date)) return;
-            const id = sd.recorrido_id || (date + '|' + who);
+            const id = sd.recorrido_id || (date + '|' + who + '|' + norm(sd.eco));
             const status = sd.estado_unidad === 'RECHAZADA' ? 'Unidad rechazada' :
                 sd.cierre_embarque === 'MANUAL' && sd.resumen_cierre && !/^LIBERADO/.test(sd.resumen_cierre) ? sd.resumen_cierre :
                 snapshot.resultado || sd.accion_recorrido || 'Recorrido terminado';
             events.set(id, {id, date, who, load: sd.porcentaje_carga, status, eco:sd.eco});
         }
         snapshots.forEach(x => record(x));
-        const terminado = d.fin_recorrido && (['PENDIENTE DE RECORRIDO','ESPERA DE REEMPLAZO'].includes(d.flujo_recorrido) || d.accion_recorrido);
-        if (terminado || (['FINALIZADA','CIERRE PARCIAL'].includes(norm(r.estado)) && d.cierre_embarque !== 'SISTEMA')) {
-            record(r, r.fecha_cierre, r.auditor);
-        }
+        // A saved round can remain current even after a manual or system shipment closure.
+        const explicitEnd = Number.isFinite(Date.parse(d.fin_recorrido || ''));
+        const legacyClosed = ['FINALIZADA','CIERRE PARCIAL','CIERRE MANUAL'].includes(norm(r.estado)) && norm(d.cierre_embarque) !== 'SISTEMA';
+        if (explicitEnd || legacyClosed) record({...r, datos:d}, legacyClosed ? r.fecha_cierre : null, r.auditor);
         const period = [...events.values()].filter(e => inPeriod(e.date));
         const closedBefore = Date.parse(r.fecha_cierre) < start && (d.cierre_embarque || norm(r.estado) === 'FINALIZADA') && !period.length;
         if (closedBefore) continue;
@@ -377,7 +378,7 @@ function renderRounds(rows, start, end, analyst) {
         detail.push([...ship(u.row), own.length, own.at(-1).load ?? '—', status]);
         groups.push(own);
     }
-    replace('coverage', [['Recorridos finalizados' , total], ['Unidades con 1 recorrido',counts[1]], ['Unidades con 2 recorridos',counts[2]], ['Unidades con 3 recorridos',counts[3]], ['Unidades con 4 o más',counts[4]], ['Sin recorrido registrado (equipo)',zero.length], ['Cobertura total de programación','No disponible: sin historial de puertas']]);
+    replace('coverage', [['Recorridos finalizados' , total], ['Unidades con 1 recorrido',counts[1]], ['Unidades con 2 recorridos',counts[2]], ['Unidades con 3 recorridos',counts[3]], ['Unidades con 4 o más',counts[4]], ['Sin recorrido registrado (equipo)',zero.length]]);
     replace('done',detail);
     // Keep the numeric value unchanged for the shift total, downloads and saved reports.
     [...$('done').rows].forEach((tr,index)=>{
@@ -440,7 +441,9 @@ async function load() {
         $('meta').querySelector('[data-key=Analista]').textContent = selected === '*' ? 'Todos los analistas' : selected;
         const final = closed.filter(own), open = updated.filter(r => own(r) && Date.parse(r.updated_at) < +b && ['BORRADOR', 'EN PROCESO', 'PENDIENTE DE CONTINUIDAD'].includes(r.estado));
         const rejected = rejectionRows(updated, +a, +b, mine ? name : null);
-        renderRounds(updated, +a, +b, mine ? name : null);
+        const roundRows = new Map(closed.map(r=>[r.id,r]));
+        updated.forEach(r=>roundRows.set(r.id,r));
+        renderRounds([...roundRows.values()], +a, +b, mine ? name : null);
         replace('pending', open.map(r => [...ship(r), req(r)]));
         replace('reject', rejected);
         replace('repair', [...open, ...final.filter(r => String(r.resultado).toUpperCase() !== 'RECHAZADO')].flatMap(r => (r.payload?.hallazgos || []).filter(h => h.descripcion).map(h => [...ship(r), r.datos?.eco, h.descripcion, h.reparacion === 'SÍ' ? 'REPARACIÓN SOLICITADA' : h.reparacion === 'NO' ? 'NO SOLICITADA' : h.reparacion || 'SIN REGISTRO'])));
@@ -551,6 +554,7 @@ function compactDetail(id, rows) {
     return rows.map(r => (indexes[id] || [0,1,2]).map(i => executiveText(r[i], i === 0 ? 24 : 65)).filter(Boolean).join(' | '));
 }
 async function capture() {
+    if (photoReady && includesStock() && $('preview').decode) await $('preview').decode();
     const root = document.createElement('div');
     root.style.cssText = 'position:absolute;left:-10000px;top:0;width:816px;padding:26px;box-sizing:border-box;background:white;color:#172536;font:11px Arial,sans-serif;';
     const el = (tag, parent, text, css = '') => {
@@ -606,8 +610,12 @@ async function capture() {
             const evidence = el('div', box, null, 'padding:5px;border:1px solid #cbd3dc;');
             el('div', evidence, 'Evidencia de insumos', 'font-weight:bold;margin-bottom:4px;');
             if (photoReady) {
-                const img = el('img', evidence, null, 'display:block;width:100%;height:320px;max-height:320px;object-fit:contain;');
-                img.src = $('preview').src;
+                const img = el('img', evidence, null, 'display:block;margin:0 auto;');
+                const source = $('preview');
+                const ratio = Math.min(1, 740 / (source.naturalWidth || 740), 320 / (source.naturalHeight || 320));
+                img.style.width = Math.round((source.naturalWidth || 740)*ratio)+'px';
+                img.style.height = Math.round((source.naturalHeight || 320)*ratio)+'px';
+                img.src = source.src;
                 el('div', evidence, 'Capturada: ' + photoStamp, 'font-size:11px;margin-top:4px;');
             } else {
                 el('div', evidence, 'No capturada', 'color:#536171;');
@@ -655,7 +663,10 @@ async function capture() {
             }
         }
         const rows = id => executiveRows(id);
-        if(ids.includes('coverage')) tableBlock('Resumen de recorridos',['Indicador','Cantidad'],rows('coverage').filter(r=>/Recorridos finalizados|Sin recorrido registrado/.test(r[0])));
+        if(ids.includes('coverage')) {
+            tableBlock('Resumen de recorridos',['Indicador','Cantidad'],rows('coverage'));
+            tableBlock('Recorridos por unidad',defs.find(d=>d[0]==='done')[3],rows('done'));
+        }
         if(ids.includes('alerts')) {
             const alerts=rows('alerts');
             tableBlock('Resumen de alertas',['Indicador','Cantidad'],[['Alertas del turno',consulted?alerts.length:'Sin consulta'],['Alertas entregadas por Operaciones',operationsValue()]]);

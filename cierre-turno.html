@@ -220,7 +220,7 @@ section:has(#stock) th:nth-child(3), section:has(#stock) th:nth-child(4) { width
 
 #stockEvidence { padding: 10px; border-top: 1px solid var(--line); }
 #stockEvidence h3 { margin: 0 0 6px; font-size: 13px; }
-#stockEvidence .photo { display: block; width: 100%; max-width: 100%; height: auto; max-height: 320px; object-fit: contain; border-radius: 8px; background: #091b2b; }
+#stockEvidence .photo { display: block; width: auto; max-width: 100%; height: auto; max-height: 320px; margin: 0 auto; object-fit: contain; border-radius: 8px; background: #091b2b; }
 #cameraStatus { margin: 8px 0; font-size: 12px; overflow-wrap: anywhere; }
 #stockEvidence .actions { margin: 6px 0; }
 
@@ -351,6 +351,7 @@ section:has(#stock) th:nth-child(3), section:has(#stock) th:nth-child(4) { width
 .followups-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); gap:12px; margin-top:12px; }
 .followup { display:block; box-sizing:border-box; width:100%; min-height:80px; padding:10px; border:1px solid #65b9ef; border-radius:6px; background:#10283f; color:#fff; font:inherit; font-size:16px; resize:vertical; }
 .followup::placeholder { color:#a8c4da; }
+#stockEvidence .photo[hidden] { display: none !important; }
 </style>
  <style>
 .operations-delivered {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px;flex-wrap:wrap;font-size:12px;}
