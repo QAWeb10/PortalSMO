@@ -543,6 +543,13 @@ section:has(#stock) th:nth-child(3), section:has(#stock) th:nth-child(4) { width
       Pendiente: toma una fotografía de los insumos.
      </div>
      <img alt="Evidencia de inventario" class="photo" hidden="" id="preview"/>
+     <div id="photoRotation" hidden class="edit">
+      <p>Si la foto quedó de lado, gírala antes de guardar.</p>
+      <div class="actions">
+       <button type="button" id="rotateLeft">↶ Girar a la izquierda</button>
+       <button type="button" id="rotateRight">↷ Girar a la derecha</button>
+      </div>
+     </div>
     </div></div>
    </div>
    <div class="panel" id="finishPanel">
@@ -574,7 +581,7 @@ section:has(#stock) th:nth-child(3), section:has(#stock) th:nth-child(4) { width
    <div id="imagePages" class="panel" hidden></div>
   <div id="notice" role="status" aria-live="polite" hidden><span id="noticeText"></span><button id="noticeClose" aria-label="Cerrar aviso">×</button></div>
   </main>
-  <script src="cierre-turno.js?k=recorridos">
+  <script src="cierre-turno.js?k=foto-giro-20261228">
   </script>
  </body>
 </html>

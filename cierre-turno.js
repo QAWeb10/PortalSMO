@@ -57,6 +57,52 @@ const qaUsers = [
 const manual = new Set(['lot']);
 let stream = null;
 let photoStamp = "";
+// Fotograma sin sello, solo en memoria mientras se edita esta captura.
+let cameraFrame = null;
+let quarterTurns = 0;
+
+function renderPhoto(frame, turns, stamp, author) {
+    const canvas = document.createElement('canvas');
+    const horizontalSwap = turns % 2 !== 0;
+    const width = horizontalSwap ? frame.height : frame.width;
+    const height = horizontalSwap ? frame.width : frame.height;
+    const font = Math.max(16, Math.round(width / 48));
+    const footer = Math.ceil(font * 3.2);
+    canvas.width = width;
+    canvas.height = height + footer;
+    const ctx = canvas.getContext('2d');
+    ctx.save();
+    ctx.translate(width / 2, height / 2);
+    ctx.rotate(turns * Math.PI / 2);
+    ctx.drawImage(frame, -frame.width / 2, -frame.height / 2);
+    ctx.restore();
+
+    // Mantener el sello fuera del encuadre y siempre horizontal.
+    ctx.fillStyle = '#172536';
+    ctx.fillRect(0, height, width, footer);
+    ctx.fillStyle = '#fff';
+    ctx.font = font + 'px Arial';
+    ctx.fillText('QA | SMO · ' + stamp, font / 2, height + font * 1.3, width - font);
+    ctx.fillText('Capturó: ' + author, font / 2, height + font * 2.65, width - font);
+    const image = canvas.toDataURL('image/jpeg', 0.9);
+    if (!image.startsWith('data:image/jpeg')) throw Error('No se pudo preparar la foto.');
+    return image;
+}
+
+function adjustPhoto(step) {
+    if (!cameraFrame || !photoReady || cloudBusy || exporting || stream || !includesStock()) return;
+    const next = (quarterTurns + step + 4) % 4;
+    try {
+        $('preview').src = renderPhoto(cameraFrame.frame, next, photoStamp, cameraFrame.author);
+        quarterTurns = next;
+        photoChanged = true;
+        invalidateExport();
+        markDraftDirty();
+        $('cameraStatus').textContent = 'Foto ajustada · ' + photoStamp + '. Guarda el cambio.';
+    } catch (error) {
+        notify('No se pudo girar la foto. ' + error.message);
+    }
+}
 let consulted = false, busy = false, photoReady = false, session = {};
 // Convert structured database values into readable report text, never raw JSON.
 function value(v, depth = 0) {
@@ -849,6 +895,8 @@ async function output(kind) {
     $('load').onclick = load;
     for (const id of ['start', 'end'])
         $(id).onchange = () => { invalidate(); $('status').textContent = 'Periodo modificado. Consulta nuevamente.'; };
+    $('rotateLeft').onclick = () => adjustPhoto(-1);
+    $('rotateRight').onclick = () => adjustPhoto(1);
     let cameraAttempt = 0;
     const video = $('video');
     const cameraStatus = $('cameraStatus');
@@ -863,6 +911,7 @@ async function output(kind) {
         $('snap').disabled = true;
         $('stop').hidden = true;
         $('camera').disabled = false;
+        $('photoRotation').hidden = !cameraFrame;
     }
     function updateCaptureButton() {
         $('snap').disabled = !(stream && video.readyState >= 2 && video.videoWidth && video.videoHeight);
@@ -875,6 +924,7 @@ async function output(kind) {
         stopCamera();
         const attempt = cameraAttempt;
         $('camera').disabled = true;
+        $('photoRotation').hidden = true;
         $('stop').hidden = false;
         cameraStatus.textContent = 'Solicitando acceso a la cámara…';
         try {
@@ -948,15 +998,10 @@ async function output(kind) {
             const ctx = c.getContext('2d');
             ctx.drawImage(video, 0, 0, c.width, c.height);
             const stamp = new Date().toLocaleString('es-MX', { hour12: false });
-            const font = Math.max(16, Math.round(c.width / 48));
-            ctx.fillStyle = 'rgba(0,0,0,0.78)';
-            ctx.fillRect(0, c.height - font * 3.2, c.width, font * 3.2);
-            ctx.fillStyle = '#fff';
-            ctx.font = font + 'px Arial';
-            ctx.fillText('QA | SMO · ' + stamp, font / 2, c.height - font * 1.9, c.width - font);
-            ctx.fillText('Capturó: ' + (session.nombre || localStorage.getItem('usuarioPortal') || ''), font / 2, c.height - font * 0.55, c.width - font);
-            const image = c.toDataURL('image/jpeg', 0.9);
-            if (!image.startsWith('data:image/jpeg')) throw new Error('No se pudo guardar la fotografía.');
+            const author = session.nombre || localStorage.getItem('usuarioPortal') || '';
+            const image = renderPhoto(c, 0, stamp, author);
+            cameraFrame = {frame:c, author};
+            quarterTurns = 0;
             $('preview').src = image;
             $('preview').hidden = false;
             photoStamp = stamp;
@@ -1235,6 +1280,10 @@ function manualSnapshot() {
     };
 }
 function showPhoto(dataUrl,stamp,path) {
+    // Los avances ya tienen el sello integrado. No rotar ese sello ni cambiar el autor.
+    cameraFrame = null;
+    quarterTurns = 0;
+    $('photoRotation').hidden = true;
     const img=$('preview');
     if (dataUrl) img.src=dataUrl; else img.removeAttribute('src');
     img.hidden=!dataUrl; photoReady=!!dataUrl; photoStamp=dataUrl?stamp||'':'';
